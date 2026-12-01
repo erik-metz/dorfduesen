@@ -833,7 +833,7 @@ export function DashboardView({
                       <div className="text-left sm:text-right">
                         <div className="flex items-center gap-1 sm:justify-end">
                           <span className="text-base sm:text-lg font-black text-white break-words">{act.distance > 0 ? `${distKm} km` : '–'}</span>
-                          {!isReadOnly && (isRun || isRide) && (
+                          {!isReadOnly && (
                             <button
                               type="button"
                               title="Distanz korrigieren"

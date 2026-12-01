@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { requestStravaSync, useStravaSyncSettled } from '../../src/strava/stravaSync';
@@ -93,6 +93,7 @@ export default function DashboardScreen() {
   const [goalDays, setGoalDays] = useState(2);
   const [goalType, setGoalType] = useState('GENERAL_FITNESS');
   const arenaPrefetched = useRef(false);
+  const [distanceEdit, setDistanceEdit] = useState<{ activity: Activity; value: string; saving: boolean; error: string | null } | null>(null);
   dataRef.current = data;
 
   useEffect(() => {
@@ -228,6 +229,33 @@ export default function DashboardScreen() {
     } catch (loadError) { setActionMessage(loadError instanceof Error ? loadError.message : 'Aktivitätsdetails konnten nicht geladen werden.'); }
   }
 
+  function openDistanceEdit(activity: Activity) {
+    setDistanceEdit({ activity, value: activity.distance > 0 ? (activity.distance / 1000).toFixed(2).replace('.', ',') : '', saving: false, error: null });
+  }
+
+  async function saveDistance(reset = false) {
+    if (!distanceEdit || distanceEdit.saving) return;
+    const km = reset ? 0 : Number(distanceEdit.value.trim().replace(',', '.'));
+    if (!reset && (!distanceEdit.value.trim() || !Number.isFinite(km) || km <= 0 || km > 1000)) {
+      setDistanceEdit({ ...distanceEdit, error: 'Bitte eine Distanz zwischen 0 und 1000 km eingeben.' });
+      return;
+    }
+    const { stravaId } = distanceEdit.activity;
+    setDistanceEdit({ ...distanceEdit, saving: true, error: null });
+    try {
+      const result = await responseJson<{ distance: number }>(await apiFetch(`/api/strava/activities/${encodeURIComponent(stravaId)}/distance`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ distanceKm: km }),
+      }));
+      setData(current => current ? { ...current, activities: current.activities.map(item => item.stravaId === stravaId ? { ...item, distance: result.distance, manualDistance: reset ? null : result.distance } : item) } : current);
+      setActivityDetail(current => current[stravaId] ? { ...current, [stravaId]: { ...current[stravaId], distance: result.distance } } : current);
+      setDistanceEdit(null);
+      // Refresh totals and the weekly arena figures that include the corrected distance.
+      void loadDashboard(false, true);
+    } catch (saveError) {
+      setDistanceEdit(current => current ? { ...current, saving: false, error: saveError instanceof Error ? saveError.message : 'Distanz konnte nicht gespeichert werden.' } : current);
+    }
+  }
+
   async function addMetric() {
     setSectionLoading(true); setActionMessage(null);
     try {
@@ -323,7 +351,7 @@ export default function DashboardScreen() {
     );
   }
 
-  return (
+  return (<>
     <ScrollView style={styles.page} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#fc7a3d" />}>
       {members.length > 1 ? <View style={styles.memberPanel}>
         <View style={styles.memberHeading}><Text style={styles.memberHeadingText}>DORFDÜSEN TEAM · {members.length} ATHLETEN</Text><Pressable accessibilityRole="button" onPress={() => void logout()}><Text style={styles.logout}>Abmelden</Text></Pressable></View>
@@ -370,7 +398,10 @@ export default function DashboardScreen() {
             <View style={styles.spaceBetween}><Text style={styles.activityName} numberOfLines={1}>{activity.name}</Text><Text style={styles.orange}>{formatDistance(activity.distance)}</Text></View>
             <Text style={styles.small}>{activity.sportType.toUpperCase()} · {new Date(activity.startDate).toLocaleDateString('de-DE', { day: '2-digit', month: 'short', year: 'numeric' })}</Text>
             <View style={styles.spaceBetween}><Text style={styles.small}>{formatDuration(activity.movingTime)} · {formatPace(activity.averageSpeed, activity.sportType)}</Text><Text style={styles.small}>+{Math.round(activity.totalElevationGain)} m</Text></View>
-            {activity.manualDistance !== null ? <Text style={styles.tiny}>Manuell korrigiert</Text> : null}
+            {activity.manualDistance !== null || !isReadOnly ? <View style={styles.spaceBetween}>
+              <Text style={styles.tiny}>{activity.manualDistance !== null ? 'Manuell korrigiert' : ''}</Text>
+              {!isReadOnly ? <Pressable accessibilityRole="button" accessibilityLabel={`Distanz für ${activity.name} bearbeiten`} hitSlop={8} onPress={() => openDistanceEdit(activity)}><Text style={styles.actionLink}>✎ Distanz bearbeiten</Text></Pressable> : null}
+            </View> : null}
             {activity.averageHeartrate ? <Text style={styles.small}>Ø Puls {Math.round(activity.averageHeartrate)} bpm</Text> : null}
             {!isReadOnly && revier[activity.stravaId] ? <Text style={styles.tiny}>▲ {formatArea(revier[activity.stravaId])} Revier</Text> : null}
             {expandedActivity === activity.stravaId ? <View style={styles.detailBlock}>
@@ -392,7 +423,20 @@ export default function DashboardScreen() {
         </View> : null}
       </> : null}
     </ScrollView>
-  );
+    <Modal transparent visible={Boolean(distanceEdit)} animationType="fade" onRequestClose={() => setDistanceEdit(null)}>
+      <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.trophyModal}>
+          <Text style={styles.cardTitle}>Distanz bearbeiten</Text>
+          <Text style={styles.small} numberOfLines={2}>{distanceEdit?.activity.name} · {distanceEdit?.activity.sportType.toUpperCase()}</Text>
+          <TextInput style={[styles.input, { flex: 0, fontSize: 16 }]} value={distanceEdit?.value ?? ''} onChangeText={value => setDistanceEdit(current => current ? { ...current, value, error: null } : current)} placeholder="Distanz in km, z. B. 8,5" placeholderTextColor="#71717a" keyboardType="decimal-pad" autoFocus editable={!distanceEdit?.saving} onSubmitEditing={() => void saveDistance()} />
+          {distanceEdit?.error ? <Text style={styles.errorText}>{distanceEdit.error}</Text> : null}
+          <Pressable style={styles.primaryButton} onPress={() => void saveDistance()} disabled={distanceEdit?.saving}><Text style={styles.primaryButtonText}>{distanceEdit?.saving ? 'Speichert …' : 'Speichern'}</Text></Pressable>
+          {distanceEdit?.activity.manualDistance !== null ? <Pressable style={styles.secondaryButton} onPress={() => void saveDistance(true)} disabled={distanceEdit?.saving}><Text style={styles.secondaryButtonText}>Auf Originalwert zurücksetzen</Text></Pressable> : null}
+          <Pressable style={styles.secondaryButton} onPress={() => setDistanceEdit(null)} disabled={distanceEdit?.saving}><Text style={styles.secondaryButtonText}>Abbrechen</Text></Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  </>);
 }
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub: string }) {
