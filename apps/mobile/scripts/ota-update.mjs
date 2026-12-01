@@ -6,13 +6,11 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 
 // Runtime versions (fingerprints) of the store builds that receive updates.
-// Until the next native build the fingerprint still contains both platforms' build numbers:
-// iOS build 17 was archived while app.json had Android versionCode 4, so iOS updates are
-// published with that value temporarily. Remove `appJsonVersionCode` once both platforms
-// are rebuilt from the same commit with the fingerprint.config.js described in README.md.
+// Build numbers are excluded from the fingerprint (fingerprint.config.js), so both
+// platforms are built from the same commit; update these after every native build.
 const TARGETS = {
-  android: { build: 'Android versionCode 5', fingerprint: '4094cb518aecf5c6c3dc1cb62c97ee2365980475' },
-  ios: { build: 'iOS Build 17', fingerprint: '91f81341f9532ecc0f5a103a02e5b61916f12ccf', appJsonVersionCode: 4 },
+  android: { build: 'Android versionCode 6', fingerprint: 'abd5394e9fd7e99cf1592ea64bdf47a1cbfe3209' },
+  ios: { build: 'iOS Build 18', fingerprint: 'f69e531978e9033d8f3e6c348baf713353e467e4' },
 };
 
 const root = new URL('..', import.meta.url).pathname;
