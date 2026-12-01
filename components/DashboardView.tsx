@@ -49,6 +49,7 @@ export interface ActivityItem {
   name: string;
   distance: number;
   manualDistance: number | null;
+  distanceEditable: boolean;
   movingTime: number;
   totalElevationGain: number;
   sportType: string;
@@ -833,17 +834,20 @@ export function DashboardView({
                       <div className="text-left sm:text-right">
                         <div className="flex items-center gap-1 sm:justify-end">
                           <span className="text-base sm:text-lg font-black text-white break-words">{act.distance > 0 ? `${distKm} km` : '–'}</span>
-                          {!isReadOnly && (
+                          {!isReadOnly && (act.distanceEditable || act.manualDistance !== null) && (
                             <button
                               type="button"
-                              title="Distanz korrigieren"
-                              aria-label={`Distanz für ${act.name} korrigieren`}
+                              title={act.distanceEditable ? 'Distanz eintragen' : 'Alte Korrektur entfernen'}
+                              aria-label={`${act.distanceEditable ? 'Distanz eintragen' : 'Alte Distanzkorrektur entfernen'} für ${act.name}`}
                               disabled={distanceSaving === act.stravaId}
                               onClick={async (event) => {
                                 event.stopPropagation();
-                                const value = window.prompt('Distanz in Kilometern eingeben (0 setzt auf Strava-Wert zurück):', distKm);
-                                if (value === null) return;
-                                const km = Number(value.replace(',', '.'));
+                                let km = 0;
+                                if (act.distanceEditable) {
+                                  const value = window.prompt('Distanz in Kilometern eingeben (0 entfernt die Angabe):', act.distance > 0 ? distKm : '');
+                                  if (value === null) return;
+                                  km = Number(value.replace(',', '.'));
+                                } else if (!window.confirm('Die Distanz dieses Workouts wurde aufgezeichnet. Die frühere manuelle Korrektur entfernen und den aufgezeichneten Wert verwenden?')) return;
                                 if (!Number.isFinite(km) || km < 0 || km > 1000) {
                                   window.alert('Bitte eine Distanz zwischen 0 und 1000 km eingeben.');
                                   return;
@@ -853,7 +857,7 @@ export function DashboardView({
                                   const response = await fetch(`/api/strava/activities/${encodeURIComponent(act.stravaId)}/distance`, {
                                     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ distanceKm: km }),
                                   });
-                                  if (!response.ok) throw new Error('Distanz konnte nicht gespeichert werden.');
+                                  if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? 'Distanz konnte nicht gespeichert werden.');
                                   router.refresh();
                                 } catch (error) {
                                   window.alert(error instanceof Error ? error.message : 'Fehler beim Speichern.');

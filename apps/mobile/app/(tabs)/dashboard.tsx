@@ -14,7 +14,7 @@ import { MemberPicker } from '../../src/components/MemberPicker';
 
 type Activity = {
   id: string; stravaId: string; name: string; sportType: string; distance: number;
-  manualDistance: number | null; movingTime: number; totalElevationGain: number; startDate: string;
+  manualDistance: number | null; distanceEditable?: boolean; movingTime: number; totalElevationGain: number; startDate: string;
   averageSpeed: number | null; averageHeartrate?: number | null;
 };
 type DashboardData = {
@@ -398,9 +398,9 @@ export default function DashboardScreen() {
             <View style={styles.spaceBetween}><Text style={styles.activityName} numberOfLines={1}>{activity.name}</Text><Text style={styles.orange}>{formatDistance(activity.distance)}</Text></View>
             <Text style={styles.small}>{activity.sportType.toUpperCase()} · {new Date(activity.startDate).toLocaleDateString('de-DE', { day: '2-digit', month: 'short', year: 'numeric' })}</Text>
             <View style={styles.spaceBetween}><Text style={styles.small}>{formatDuration(activity.movingTime)} · {formatPace(activity.averageSpeed, activity.sportType)}</Text><Text style={styles.small}>+{Math.round(activity.totalElevationGain)} m</Text></View>
-            {activity.manualDistance !== null || !isReadOnly ? <View style={styles.spaceBetween}>
-              <Text style={styles.tiny}>{activity.manualDistance !== null ? 'Manuell korrigiert' : ''}</Text>
-              {!isReadOnly ? <Pressable accessibilityRole="button" accessibilityLabel={`Distanz für ${activity.name} bearbeiten`} hitSlop={8} onPress={() => openDistanceEdit(activity)}><Text style={styles.actionLink}>✎ Distanz bearbeiten</Text></Pressable> : null}
+            {activity.manualDistance !== null || (!isReadOnly && activity.distanceEditable) ? <View style={styles.spaceBetween}>
+              <Text style={styles.tiny}>{activity.manualDistance !== null ? (activity.distanceEditable ? 'Distanz manuell eingetragen' : 'Manuell korrigiert') : ''}</Text>
+              {!isReadOnly && (activity.distanceEditable || activity.manualDistance !== null) ? <Pressable accessibilityRole="button" accessibilityLabel={`${activity.distanceEditable ? 'Distanz eintragen' : 'Alte Korrektur entfernen'} für ${activity.name}`} hitSlop={8} onPress={() => openDistanceEdit(activity)}><Text style={styles.actionLink}>{activity.distanceEditable ? '✎ Distanz eintragen' : 'Korrektur entfernen'}</Text></Pressable> : null}
             </View> : null}
             {activity.averageHeartrate ? <Text style={styles.small}>Ø Puls {Math.round(activity.averageHeartrate)} bpm</Text> : null}
             {!isReadOnly && revier[activity.stravaId] ? <Text style={styles.tiny}>▲ {formatArea(revier[activity.stravaId])} Revier</Text> : null}
@@ -426,12 +426,13 @@ export default function DashboardScreen() {
     <Modal transparent visible={Boolean(distanceEdit)} animationType="fade" onRequestClose={() => setDistanceEdit(null)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.trophyModal}>
-          <Text style={styles.cardTitle}>Distanz bearbeiten</Text>
+          <Text style={styles.cardTitle}>{distanceEdit?.activity.distanceEditable ? 'Distanz eintragen' : 'Alte Korrektur entfernen'}</Text>
           <Text style={styles.small} numberOfLines={2}>{distanceEdit?.activity.name} · {distanceEdit?.activity.sportType.toUpperCase()}</Text>
-          <TextInput style={[styles.input, { flex: 0, fontSize: 16 }]} value={distanceEdit?.value ?? ''} onChangeText={value => setDistanceEdit(current => current ? { ...current, value, error: null } : current)} placeholder="Distanz in km, z. B. 8,5" placeholderTextColor="#71717a" keyboardType="decimal-pad" autoFocus editable={!distanceEdit?.saving} onSubmitEditing={() => void saveDistance()} />
+          {distanceEdit?.activity.distanceEditable ? <><TextInput style={[styles.input, { flex: 0, fontSize: 16 }]} value={distanceEdit?.value ?? ''} onChangeText={value => setDistanceEdit(current => current ? { ...current, value, error: null } : current)} placeholder="Distanz in km, z. B. 8,5" placeholderTextColor="#71717a" keyboardType="decimal-pad" autoFocus editable={!distanceEdit?.saving} onSubmitEditing={() => void saveDistance()} />
+          <Pressable style={styles.primaryButton} onPress={() => void saveDistance()} disabled={distanceEdit?.saving}><Text style={styles.primaryButtonText}>{distanceEdit?.saving ? 'Speichert …' : 'Speichern'}</Text></Pressable></>
+            : <Text style={styles.copy}>Die Distanz dieses Workouts wurde aufgezeichnet und lässt sich nicht ändern. Du kannst nur die frühere manuelle Korrektur entfernen.</Text>}
           {distanceEdit?.error ? <Text style={styles.errorText}>{distanceEdit.error}</Text> : null}
-          <Pressable style={styles.primaryButton} onPress={() => void saveDistance()} disabled={distanceEdit?.saving}><Text style={styles.primaryButtonText}>{distanceEdit?.saving ? 'Speichert …' : 'Speichern'}</Text></Pressable>
-          {distanceEdit?.activity.manualDistance !== null ? <Pressable style={styles.secondaryButton} onPress={() => void saveDistance(true)} disabled={distanceEdit?.saving}><Text style={styles.secondaryButtonText}>Auf Originalwert zurücksetzen</Text></Pressable> : null}
+          {distanceEdit && distanceEdit.activity.manualDistance !== null ? <Pressable style={distanceEdit.activity.distanceEditable ? styles.secondaryButton : styles.primaryButton} onPress={() => void saveDistance(true)} disabled={distanceEdit.saving}><Text style={distanceEdit.activity.distanceEditable ? styles.secondaryButtonText : styles.primaryButtonText}>{distanceEdit.saving ? 'Speichert …' : distanceEdit.activity.distanceEditable ? 'Eingetragene Distanz entfernen' : 'Korrektur entfernen'}</Text></Pressable> : null}
           <Pressable style={styles.secondaryButton} onPress={() => setDistanceEdit(null)} disabled={distanceEdit?.saving}><Text style={styles.secondaryButtonText}>Abbrechen</Text></Pressable>
         </View>
       </KeyboardAvoidingView>

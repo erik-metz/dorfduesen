@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cacheTags } from '@/lib/cache-tags';
+import { isDistanceEditable } from '@/lib/activity-distance';
 
 export async function getDashboardActivities(userId: string, rawPage?: string, rawSport?: string, rawPageSize?: string) {
   const sport = rawSport === 'run' || rawSport === 'ride' ? rawSport : 'all';
@@ -28,7 +29,12 @@ async function getDashboardActivitiesCached(userId: string, page: number, sport:
   });
   const totalDistance = (totals._sum.distance || 0) + correctedActivities.reduce((sum, activity) => sum + (activity.manualDistance ?? activity.extractedDistance ?? activity.distance) - activity.distance, 0);
   return {
-    activities: activities.map((activity) => ({ ...activity, distance: activity.manualDistance ?? activity.extractedDistance ?? activity.distance })),
+    activities: activities.map((activity) => ({
+      ...activity,
+      distance: activity.manualDistance ?? activity.extractedDistance ?? activity.distance,
+      // Only workouts recorded without a distance (e.g. ergometer) may be given one by hand.
+      distanceEditable: isDistanceEditable(activity.distance),
+    })),
     stats: { totalDistanceKm: totalDistance / 1000,
       totalHours: (totals._sum.movingTime || 0) / 3600,
       totalElevation: totals._sum.totalElevationGain || 0, activityCount: totals._count._all },

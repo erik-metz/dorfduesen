@@ -187,6 +187,7 @@ async function DashboardContent({
     name: act.name,
     distance: act.distance,
     manualDistance: act.manualDistance,
+    distanceEditable: act.distanceEditable,
     movingTime: act.movingTime,
     totalElevationGain: act.totalElevationGain,
     sportType: act.sportType,
