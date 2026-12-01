@@ -9,8 +9,8 @@ import { join } from 'node:path';
 // Build numbers are excluded from the fingerprint (fingerprint.config.js), so both
 // platforms are built from the same commit; update these after every native build.
 const TARGETS = {
-  android: { build: 'Android versionCode 6', fingerprint: 'abd5394e9fd7e99cf1592ea64bdf47a1cbfe3209' },
-  ios: { build: 'iOS Build 18', fingerprint: 'f69e531978e9033d8f3e6c348baf713353e467e4' },
+  android: { build: 'Android versionCode 7', fingerprint: '3ae40401d7aaea51e65f05c59edc4f74171a8ef5' },
+  ios: { build: 'iOS Build 19', fingerprint: '5c4e5e6a7d1ec5d4e940e3afe19197a0abd14255' },
 };
 
 const root = new URL('..', import.meta.url).pathname;
