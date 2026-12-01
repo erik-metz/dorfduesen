@@ -107,3 +107,5 @@ Vor jedem weiteren Upload `expo.android.versionCode` in `app.json` erhöhen.
 5. Länder: nur Deutschland.
 6. Bei neuem privatem Entwicklerkonto: geschlossener Test mit mind. 12 Testern über 14 Tage,
    bevor der Produktionszugriff beantragt werden kann.
+- 1. Dezember 2026: versionCode 6 (1.0) im internen Test, Fingerprint `abd5394e…` (Buildnummern seit
+  `fingerprint.config.js` nicht mehr im Fingerprint).

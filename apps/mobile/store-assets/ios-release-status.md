@@ -164,3 +164,16 @@ Uploadstatus.
 
 Nächster Schritt: App-Compliance und Altersfreigabe vervollständigen, danach den
 verarbeiteten Build prüfen und die Einreichung vorbereiten.
+
+## 1. Dezember 2026: Build 18 (Push-Berechtigung)
+
+- Seit `expo-notifications` (Admin-Push) enthält die App `aps-environment`. Das Profil
+  `Dorfduesen App Store 2026-11-17` wurde dadurch ungültig; neues Profil
+  `Dorfduesen App Store 2026-12-01` (ID `G89BUKC672`, UUID `e7c08fba-…`, mit Push, Ablauf
+  14. November 2027) per App-Store-Connect-API mit dem Zertifikat „Apple Distribution: Erik Metz“ erstellt.
+- Ablauf: `xcodebuild archive … CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=GS338K2H7M
+  -allowProvisioningUpdates` plus API-Key-Flags, danach `-exportArchive` mit ExportOptions
+  `signingStyle` `manual`, `signingCertificate` `Apple Distribution` und
+  `provisioningProfiles` `de.dorfduesen.app` → `Dorfduesen App Store 2026-12-01`. Automatische
+  Export-Signierung scheitert, weil der API-Key keinen Zugriff auf Cloud-Zertifikate hat.
+- Fingerprint im Archiv (`EXUpdates.bundle/fingerprint`): `f69e5319…`, gleich `TARGETS.ios`.
