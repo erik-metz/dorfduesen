@@ -177,3 +177,12 @@ verarbeiteten Build prüfen und die Einreichung vorbereiten.
   `provisioningProfiles` `de.dorfduesen.app` → `Dorfduesen App Store 2026-12-01`. Automatische
   Export-Signierung scheitert, weil der API-Key keinen Zugriff auf Cloud-Zertifikate hat.
 - Fingerprint im Archiv (`EXUpdates.bundle/fingerprint`): `f69e5319…`, gleich `TARGETS.ios`.
+
+## 1. Dezember 2026: Build 18 stürzt ab, Build 19 behebt es
+
+- Build 18 war der erste Build mit Xcode 27.2 (iOS-27-SDK). Unter iOS 27 beendet UIKit solche Apps
+  beim Start, wenn sie den UIScene-Lebenszyklus nicht verwenden
+  (`UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`, `EXC_BREAKPOINT`).
+- Build 19: `expo-build-properties` → `ios.enableSceneSupport: true` (AppDelegate ohne eigenes Fenster,
+  `UIApplicationSceneManifest` mit `EXExpoAppSceneDelegate`). Ab Expo SDK 58 ist das im Template
+  enthalten und die Option entfällt. Build 18 nicht verwenden.
