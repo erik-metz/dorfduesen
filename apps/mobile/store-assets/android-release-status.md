@@ -110,3 +110,4 @@ Vor jedem weiteren Upload `expo.android.versionCode` in `app.json` erhöhen.
 - 1. Dezember 2026: versionCode 6 (1.0) im internen Test, Fingerprint `abd5394e…` (Buildnummern seit
   `fingerprint.config.js` nicht mehr im Fingerprint).
 - 1. Dezember 2026: versionCode 7 (gleicher Commit wie iOS 19, Scene-Support änderte beide Fingerprints).
+- 3. Dezember 2026: versionCode 8 (gleicher Commit wie iOS 20, Anmeldung mit Google vorbereitet), Fingerprint `2fbe17c4…`.
