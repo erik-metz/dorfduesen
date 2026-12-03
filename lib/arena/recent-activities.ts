@@ -8,13 +8,13 @@ export async function getRecentArenaActivities() {
   cacheTag(cacheTags.arena);
   const activities = await db.activity.findMany({
     orderBy: [{ startDate: 'desc' }, { id: 'desc' }], take: 20,
-    select: { id: true, stravaId: true, name: true, sportType: true, distance: true,
+    select: { id: true, stravaId: true, name: true, sportType: true, distance: true, extractedDistance: true, manualDistance: true,
       movingTime: true, startDate: true, userId: true,
       user: { select: { firstname: true, lastname: true, username: true, profile: true } } },
   });
   return activities.map(activity => ({
     id: activity.id, stravaId: activity.stravaId, name: activity.name,
-    sportType: activity.sportType, distanceKm: activity.distance / 1000,
+    sportType: activity.sportType, distanceKm: (activity.manualDistance ?? activity.extractedDistance ?? activity.distance) / 1000,
     movingTime: activity.movingTime, startDate: activity.startDate.toISOString(),
     userId: activity.userId,
     userName: [activity.user.firstname, activity.user.lastname].filter(Boolean).join(' ') || activity.user.username || 'Dorfdüse',

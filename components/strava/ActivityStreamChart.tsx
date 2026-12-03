@@ -374,7 +374,7 @@ export function ActivityStreamChart({ streams, sportType }: ActivityStreamChartP
           )}
 
           {/* X-Axis Distance Labels */}
-          {(width < 480 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((pct, idx) => {
+          {totalDistanceKm > 0 && (width < 480 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((pct, idx) => {
             const x = padLeft + innerW * pct;
             const km = (totalDistanceKm * pct).toFixed(1);
             return (

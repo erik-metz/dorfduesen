@@ -191,7 +191,7 @@ export default function ArenaScreen() {
         {data.recentActivities.length ? data.recentActivities.map(activity => <Pressable key={activity.id} style={styles.recentRow} onPress={() => openMember(activity.userId)}>
           {activity.userProfile ? <Image source={{ uri: activity.userProfile }} style={styles.avatar} /> : <View style={styles.avatarPlaceholder}><Text style={styles.avatarLetter}>{activity.userName.slice(0, 1)}</Text></View>}
           <View style={styles.rankMember}><Text style={styles.rankName}>{activity.userName}</Text><Text style={styles.small} numberOfLines={1}>{activity.name}</Text><Text style={styles.tiny}>{activity.sportType} · {new Date(activity.startDate).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {formatDuration(activity.movingTime)}</Text></View>
-          <Text style={styles.orange}>{activity.distanceKm.toFixed(1)} km</Text>
+          {activity.distanceKm > 0 ? <Text style={styles.orange}>{activity.distanceKm.toFixed(1)} km</Text> : null}
         </Pressable>) : <Text style={styles.copy}>Noch keine Aktivitäten im Club.</Text>}
       </View>
 
