@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { berlinMidnight, dayKey, shiftDay } from '@/lib/time';
 import { Prisma as Sql } from '@prisma/client';
 import { calculateFitnessHistory } from '@/lib/training/history';
+import { readHealthSummary, SUMMARIZED_HEALTH_TYPES } from '@/lib/coach/health-summary';
 import { isHealthRecordType } from '@/lib/mobile/health';
 import type { ActivityDetailData } from '@/lib/strava/activity-detail';
 
@@ -53,8 +54,8 @@ function dateKey(value: unknown) {
 export async function readCoachData(userId: string, input: Record<string, unknown>) {
   const { dataset, id, sport, recordType } = input;
   const today = dayKey();
-  const from = dateKey(input.from) ?? shiftDay(today, -55);
   const to = dateKey(input.to) ?? today;
+  const from = dateKey(input.from) ?? (dataset === 'health' ? shiftDay(to, -13) : shiftDay(today, -55));
   const start = berlinMidnight(from);
   const end = berlinMidnight(shiftDay(to, 1));
   const period = { gte: start, lt: end };
@@ -178,22 +179,29 @@ export async function readCoachData(userId: string, input: Record<string, unknow
     }
     case 'health': {
       const type = typeof recordType === 'string' && isHealthRecordType(recordType) ? recordType : undefined;
-      const [records, manual] = await Promise.all([
-        db.mobileHealthRecord.findMany({
+      const [daily, records, manual] = await Promise.all([
+        readHealthSummary(userId, healthConnections, from, to, type),
+        // Workouts and other single events have no meaningful daily value.
+        type && SUMMARIZED_HEALTH_TYPES.includes(type) ? [] : db.mobileHealthRecord.findMany({
           where: {
-            userId, startAt: period, recordType: type,
+            userId, startAt: period, recordType: type ?? { notIn: SUMMARIZED_HEALTH_TYPES },
             OR: healthConnections.map(({ provider, consentedTypes }) => ({ provider, recordType: { in: consentedTypes } })),
           },
           select: { provider: true, recordType: true, startAt: true, endAt: true, value: true },
-          orderBy: { startAt: 'desc' }, take: 41,
+          orderBy: { startAt: 'desc' }, take: 21,
         }),
         db.healthMetric.findMany({
           where: { userId, date: period }, select: { date: true, weightKg: true, restingHeartrate: true },
-          orderBy: { date: 'desc' }, take: 41,
+          orderBy: { date: 'desc' }, take: 21,
         }),
       ]);
-      return { data: { from, to, recordType: type, records: records.slice(0, 40), manual: manual.slice(0, 40),
-        truncated: records.length > 40 || manual.length > 40, source: 'Apple Health, Health Connect und manuelle Coach-Messwerte' } };
+      const events = records.slice(0, 20).map(({ value, ...record }) => {
+        if (record.recordType !== 'workout') return { ...record, value };
+        const { activityType, exerciseType, title } = value as Prisma.JsonObject;
+        return { ...record, activityType: activityType ?? exerciseType, title: title ?? undefined };
+      });
+      return { data: { from, to, recordType: type, ...daily, events, manual: manual.slice(0, 20),
+        eventsTruncated: records.length > 20 || manual.length > 20, source: 'Apple Health, Health Connect und manuelle Coach-Messwerte' } };
     }
     case 'plans': {
       const plans = await db.trainingPlan.findMany({

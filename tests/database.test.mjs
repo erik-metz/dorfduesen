@@ -205,6 +205,43 @@ test('database: parallel token refreshes use the single rotated token', { skip: 
   }
 });
 
+test('database: coach health data covers every day despite thousands of watch samples', { skip: !url }, async () => {
+  const u = await user();
+  const provider = 'APPLE_HEALTH';
+  await db.mobileHealthConnection.create({
+    data: { userId: u.id, provider, consentedAt: new Date(), consentedTypes: ['heart_rate', 'step_count', 'sleep', 'workout'] },
+  });
+  const record = (recordType, startAt, value, sourceId = 'watch', minutes = 1) => ({
+    userId: u.id, provider, recordId: crypto.randomUUID(), recordType, sourceId, value,
+    startAt: new Date(startAt), endAt: new Date(Date.parse(startAt) + minutes * 60000),
+  });
+  const days = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08'];
+  await db.mobileHealthRecord.createMany({ data: days.flatMap(day => [
+    ...Array.from({ length: 200 }, (_, i) => record('heart_rate', `${day}T10:${String(i % 60).padStart(2, '0')}:00Z`, { quantity: 60 + i % 2 * 20, unit: 'count/min' })),
+    record('step_count', `${day}T10:00:00Z`, { quantity: 5000, unit: 'count' }),
+    record('step_count', `${day}T12:00:00Z`, { quantity: 3000, unit: 'count' }),
+    record('step_count', `${day}T10:00:00Z`, { quantity: 6000, unit: 'count' }, 'phone'),
+    record('vo2_max', `${day}T10:00:00Z`, { quantity: 46, unit: 'mL/min·kg' }),
+  ]).concat([
+    record('sleep', '2026-01-05T21:00:00Z', { value: 3 }, 'watch', 120),
+    record('sleep', '2026-01-05T23:00:00Z', { value: 4 }, 'watch', 300),
+    record('sleep', '2026-01-05T21:00:00Z', { value: 0 }, 'watch', 480),
+    record('workout', '2026-01-06T10:00:00Z', { activityType: 20 }, 'watch', 30),
+  ]) });
+  const { readCoachData } = loadTs('lib/coach/chat-data.ts', { '@/lib/db': { db } });
+  const read = async input => JSON.parse(JSON.stringify((await readCoachData(u.id, { dataset: 'health', to: '2026-01-08', ...input })).data));
+  const data = await read({});
+  assert.deepEqual(data.summary.map(item => item.date), days);
+  assert.deepEqual(data.summary[1], { date: '2026-01-06', heart_rate: { avg: 70, min: 60, max: 80 }, sleep: 7, step_count: 8000 });
+  assert.equal(data.events[0].activityType, 20);
+  const year = await read({ from: '2025-02-01' });
+  assert.equal(year.granularity, 'month');
+  assert.equal(year.summary[0].daysWithData, 4);
+  assert.equal(year.summary[0].step_count, 8000);
+  await db.mobileHealthConnection.updateMany({ where: { userId: u.id }, data: { revokedAt: new Date() } });
+  assert.deepEqual((await read({})).summary, []);
+});
+
 test('database: mobile coach streams owned data, saves the reply and accepts a proposal once', { skip: !url }, async () => {
   const [athlete, other] = await Promise.all([user(), user()]);
   const [own, foreign] = await Promise.all([

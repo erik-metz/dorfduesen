@@ -22,7 +22,7 @@ const proposalFields = {
 const tools: Tool[] = [
   { type: 'function', strict: false,
     name: 'read_training_data',
-    description: 'Read the signed-in athlete’s training data. Date filters are inclusive Berlin dates. Filter health by recordType where possible.',
+    description: 'Read the signed-in athlete’s training data. Date filters are inclusive Berlin dates. The health dataset returns per-day values (sleep, steps, heart rate, HRV and more) for up to 14 days, longer ranges as weekly or monthly averages. Set recordType for daily values over up to 92 days.',
     parameters: {
       type: 'object', required: ['dataset'], additionalProperties: false,
       properties: {
