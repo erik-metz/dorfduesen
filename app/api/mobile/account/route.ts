@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth/session';
+import { revokeAppleToken } from '@/lib/auth/apple';
 import { revokeStravaToken } from '@/lib/strava/revoke';
 
 export async function DELETE(request: Request) {
@@ -16,8 +17,11 @@ export async function DELETE(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Die Sitzung ist abgelaufen. Bitte melde dich erneut an.' }, { status: 401, headers });
 
-  const account = await db.account.findUnique({ where: { userId: user.id }, select: { refreshToken: true } });
-  await revokeStravaToken(account?.refreshToken);
+  const [account, identities] = await Promise.all([
+    db.account.findUnique({ where: { userId: user.id }, select: { refreshToken: true } }),
+    db.loginIdentity.findMany({ where: { userId: user.id }, select: { refreshToken: true } }),
+  ]);
+  await Promise.all([revokeStravaToken(account?.refreshToken), ...identities.map(identity => revokeAppleToken(identity.refreshToken))]);
 
   await db.user.delete({ where: { id: user.id } });
   return NextResponse.json({ deleted: true }, { headers });

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, Flame, ShieldCheck, UserCheck, Zap } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth/session';
 import { db } from '@/lib/db';
+import { clubMember } from '@/lib/data/club-members';
 import { getDashboardActivities } from '@/lib/data/dashboard';
 import { DashboardView } from '@/components/DashboardView';
 import { StravaIcon } from '@/components/icons/BrandIcons';
@@ -101,6 +102,7 @@ async function DashboardContent({
 
   // Alle registrierten Dorfdüsen-Mitglieder für die Schnell-Auswahl abrufen
   const rawMembers = await db.user.findMany({
+    where: clubMember,
     select: {
       id: true,
       firstname: true,

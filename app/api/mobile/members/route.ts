@@ -10,7 +10,7 @@ export async function GET() {
   const currentUser = await getCurrentUser();
   if (!currentUser) return NextResponse.json({ error: 'Nicht authentifiziert' }, { status: 401, headers });
 
-  const members = await getMembers();
+  const members = currentUser.role === 'REVIEWER' ? [] : await getMembers();
   return NextResponse.json({ members: members.map(member => ({
     id: member.id,
     name: [member.firstname, member.lastname].filter(Boolean).join(' ') || member.username || 'Dorfdüse',

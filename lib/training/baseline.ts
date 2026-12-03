@@ -1,14 +1,15 @@
 import { db } from "@/lib/db";
 import { COACH_RECOVERY_TYPES, healthMetricHistory, needsGentlerTrainingStart } from "@/lib/mobile/health-overview";
-import { loadCanonicalActivities } from "./canonical-activities";
+import { loadCanonicalActivities, loadHealthActivities } from "./canonical-activities";
 import { baselineFromActivities } from "./baseline-calculation";
 export type { AthleteBaseline } from "./baseline-calculation";
 
 export async function calculateAthleteBaseline(userId: string) {
   const now = new Date();
   const healthFrom = new Date(now.getTime() - 84 * 86400000);
-  const [{ activities: canonicalActivities, healthRecords }, profile, recoveryRecords] = await Promise.all([
+  const [{ activities: canonicalActivities, healthRecords }, healthActivities, profile, recoveryRecords] = await Promise.all([
     loadCanonicalActivities(userId, healthFrom, now),
+    loadHealthActivities(userId, healthFrom, now),
     db.userProfile.findUnique({ where: { userId } }),
     db.mobileHealthRecord.findMany({
       where: {
@@ -31,8 +32,13 @@ export async function calculateAthleteBaseline(userId: string) {
   const recoverySamples = recoveryRecords.filter(record => connections.some(
     connection => connection.provider === record.provider && connection.consentedTypes.includes(record.recordType),
   ));
+  // Strava data must not reach the AI. The AI may only detail a plan when Health covers practically the whole training.
+  const healthStats = baselineFromActivities(userId, healthActivities, calculationProfile, now);
+  const allStats = baselineFromActivities(userId, canonicalActivities, calculationProfile, now);
+  const healthOnly = healthStats.hasSufficientData && healthStats.runCount >= allStats.runCount * 0.9;
   return {
-    stats: baselineFromActivities(userId, canonicalActivities, calculationProfile, now),
+    stats: healthOnly ? healthStats : allStats,
+    healthOnly,
     gentlerStart: needsGentlerTrainingStart(recoverySamples, now),
   };
 }

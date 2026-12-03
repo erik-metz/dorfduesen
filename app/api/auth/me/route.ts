@@ -1,4 +1,6 @@
 import { NextResponse, connection } from 'next/server';
+import { db } from '@/lib/db';
+import { googleCredentials } from '@/lib/auth/google';
 import { getCurrentUser } from '@/lib/auth/session';
 import { sanitizeAvatarUrl } from '@/lib/utils/avatar';
 
@@ -9,6 +11,8 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ authenticated: false, user: null }, { status: 401 });
   }
+
+  const identities = await db.loginIdentity.findMany({ where: { userId: user.id }, select: { key: true } });
 
   return NextResponse.json({
     authenticated: true,
@@ -23,6 +27,8 @@ export async function GET() {
       country: user.country,
       role: user.role,
       activityCount: user._count.activities,
+      identities: identities.map(({ key }) => key.split(':')[0]),
+      googleAvailable: Boolean(googleCredentials()),
       scope: user.account?.scope,
       lastSync: user.account?.updatedAt,
     },

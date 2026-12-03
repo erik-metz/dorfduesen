@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { byClubMember } from '@/lib/data/club-members';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cacheTags } from '@/lib/cache-tags';
 
@@ -7,6 +8,7 @@ export async function getRecentArenaActivities() {
   cacheLife({ stale: 30, revalidate: 15, expire: 300 });
   cacheTag(cacheTags.arena);
   const activities = await db.activity.findMany({
+    where: byClubMember,
     orderBy: [{ startDate: 'desc' }, { id: 'desc' }], take: 20,
     select: { id: true, stravaId: true, name: true, sportType: true, distance: true, extractedDistance: true, manualDistance: true,
       movingTime: true, startDate: true, userId: true,

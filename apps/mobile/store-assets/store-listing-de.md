@@ -1,89 +1,72 @@
-# Store-Texte – Deutsch (Entwurf)
+# Store-Texte – Deutsch
 
-Texte vor Veröffentlichung mit der tatsächlich ausgelieferten App abgleichen. Begrenzungen und Eingabefelder im jeweiligen Store-Portal vor dem Einfügen prüfen.
+Stand: 3. Dezember 2026. App-Store-Texte dürfen Android und Health Connect nicht erwähnen (Guideline 2.3.10).
 
 ## Apple App Store
 
-**Name**
+**Name:** Dorfdüsen
 
-Dorfdüsen
-
-**Untertitel**
-
-Laufen. Fortschritt. Team.
+**Untertitel:** Laufen. Fortschritt. Team.
 
 **Werbetext**
 
-Dein Laufjahr, deine Trainingswerte und eure gemeinsamen Clubziele – übersichtlich an einem Ort.
+Deine Läufe, dein Coach und eure Clubziele: das Training des Runclub Nordheim in einer App.
 
 **Beschreibung**
 
-Dorfdüsen begleitet dich und deinen Runclub Nordheim rund ums Lauftraining.
+Dorfdüsen ist die App des Runclub Nordheim: dein Training, deine Fortschritte und eure gemeinsamen Ziele an einem Ort.
 
-Verbinde dein Strava-Konto und behalte deine Laufaktivitäten, deinen Trainingsfortschritt und eure gemeinsamen Clubziele im Blick.
+Verbinde Apple Health und sieh deine Läufe, Trainingswerte und Erholung auf einen Blick. Wer Strava nutzt, kann es zusätzlich verbinden.
 
-• Dashboard mit deinem Laufjahr und aktuellen Aktivitäten
-• Aktivitätsdetails mit Distanz, Zeit, Tempo, Höhenmetern und verfügbaren Streckeninformationen
-• Persönliche Trainingswerte und geschätzte Laufbereiche
+• Dashboard mit deinem Laufjahr, deinen Aktivitäten und deinem Wochenziel
+• Apple Health: Workouts, Herzfrequenz, Schlaf, Schritte und Gewicht, nur nach deiner Zustimmung
+• Smart Coach: KI-Chat und Trainingspläne, die zu deinem Stand passen
+• Trainingswerte mit Pace- und Herzfrequenzbereichen
+• Düsen-Arena mit Clubzielen, Rangliste und Revierkarte
 • Trophäen und persönliche Meilensteine
-• Düsen-Arena mit Clubzielen und Wochenübersicht
 
-Die angezeigten Trainingswerte sind Auswertungen und Schätzungen auf Basis verfügbarer Daten. Sie ersetzen keine medizinische Beratung oder Diagnostik.
+Die App ist für Mitglieder des Runclub Nordheim. Nach der ersten Anmeldung schaltet dich ein Admin frei.
 
-Dorfdüsen ist eine unabhängige App des Runclub Nordheim und wird nicht von Strava angeboten oder unterstützt. Für die Verbindung zu Strava wirst du zur Anmeldung bei Strava weitergeleitet.
+Die Trainingswerte sind Schätzungen auf Basis deiner Daten. Dorfdüsen ist kein Medizinprodukt und ersetzt keine ärztliche Beratung.
+
+Dorfdüsen ist unabhängig und wird nicht von Strava angeboten oder unterstützt.
 
 **Schlüsselwörter**
 
-Laufen,Runclub,Training,Lauftraining,Strava,Laufstatistik,Club,Meilensteine
+Laufen,Runclub,Training,Lauftraining,Coach,Trainingsplan,Laufstatistik,Club,Pace,Marathon
 
-**Was ist neu?**
-
-Erste Version der Dorfdüsen-App für iPhone.
-
-**Kategorie-Vorschlag**
-
-Gesundheit & Fitness (im Store-Portal bestätigen).
+**Kategorie:** Gesundheit & Fitness
 
 ## Google Play
 
-**App-Name**
-
-Dorfdüsen
+**App-Name:** Dorfdüsen
 
 **Kurzbeschreibung**
 
-Laufaktivitäten, Trainingsfortschritt und Clubziele des Runclub Nordheim.
+Training, Health Connect, KI-Coach und Clubziele des Runclub Nordheim.
 
 **Vollständige Beschreibung**
 
-Dorfdüsen begleitet dich und deinen Runclub Nordheim rund ums Lauftraining.
+Dorfdüsen ist die App des Runclub Nordheim: dein Training, deine Fortschritte und eure gemeinsamen Ziele an einem Ort.
 
-Verbinde dein Strava-Konto und behalte deine Laufaktivitäten, deinen Trainingsfortschritt und eure gemeinsamen Clubziele im Blick.
+Verbinde Health Connect und sieh deine Läufe, Trainingswerte und Erholung auf einen Blick. Wer Strava nutzt, kann es zusätzlich verbinden.
 
-• Dashboard mit deinem Laufjahr und aktuellen Aktivitäten
-• Aktivitätsdetails mit Distanz, Zeit, Tempo, Höhenmetern und verfügbaren Streckeninformationen
-• Persönliche Trainingswerte und geschätzte Laufbereiche
+• Dashboard mit deinem Laufjahr, deinen Aktivitäten und deinem Wochenziel
+• Health Connect: Workouts, Herzfrequenz, Schlaf, Schritte und Gewicht, nur nach deiner Zustimmung
+• Smart Coach: KI-Chat und Trainingspläne, die zu deinem Stand passen
+• Trainingswerte mit Pace- und Herzfrequenzbereichen
+• Düsen-Arena mit Clubzielen, Rangliste und Revierkarte
 • Trophäen und persönliche Meilensteine
-• Düsen-Arena mit Clubzielen und Wochenübersicht
-• Smart Coach mit KI-Chat und Trainingsplänen
-• Optionaler Import deiner Health-Connect-Daten nach ausdrücklicher Zustimmung
 
-Die angezeigten Trainingswerte sind Auswertungen und Schätzungen auf Basis verfügbarer Daten. Sie ersetzen keine medizinische Beratung oder Diagnostik.
+Die App ist für Mitglieder des Runclub Nordheim. Nach der ersten Anmeldung schaltet dich ein Admin frei.
 
-Dorfdüsen ist eine unabhängige App des Runclub Nordheim und wird nicht von Strava angeboten oder unterstützt. Für die Verbindung zu Strava wirst du zur Anmeldung bei Strava weitergeleitet.
+Die Trainingswerte sind Schätzungen auf Basis deiner Daten. Dorfdüsen ist kein Medizinprodukt und ersetzt keine ärztliche Beratung.
 
-**Neuigkeiten**
+Dorfdüsen ist unabhängig und wird nicht von Strava angeboten oder unterstützt.
 
-Erste Version der Dorfdüsen-App für Android.
+**Kategorie:** Gesundheit & Fitness
 
-**Kategorie-Vorschlag**
+## URLs
 
-Gesundheit & Fitness (im Store-Portal bestätigen).
-
-## Noch einzutragen
-
-- Support-URL: `https://dorfduesen.de/support`
-- Datenschutz-URL: `https://dorfduesen.de/datenschutz`
-- Marketing-URL (optional): `[MARKETING-URL EINTRAGEN]`
-- Entwicklername und Kontakt: `[IM STORE-KONTO BESTÄTIGEN]`
-- Altersfreigabe und Inhaltsangaben: anhand der finalen App im jeweiligen Store-Portal beantworten.
+- Support: `https://dorfduesen.vercel.app/support`
+- Datenschutz: `https://dorfduesen.vercel.app/datenschutz`

@@ -27,3 +27,27 @@ export async function loadCanonicalActivities(userId: string, from: Date, to: Da
   const healthRecords = [...signals, ...heartRates];
   return { activities: buildCanonicalActivities(userId, healthRecords, stravaActivities, to), healthRecords };
 }
+
+const WORKOUT_DETAIL_TYPES = ['distance', 'walking_running_distance', 'cycling_distance', 'swimming_distance', 'heart_rate'];
+const select = { id: true, provider: true, recordId: true, recordType: true, startAt: true, endAt: true, value: true, sourceName: true, sourceId: true } as const;
+
+/**
+ * Activities built only from Apple Health and Health Connect records the athlete currently shares.
+ * Strava's API terms do not allow its data in AI features, so this is what the coach model may see.
+ */
+export async function loadHealthActivities(userId: string, from: Date, to: Date) {
+  const connections = await db.mobileHealthConnection.findMany({
+    where: { userId, revokedAt: null, consentedAt: { not: null } }, select: { provider: true, consentedTypes: true },
+  });
+  const shared = (types: string[]) => connections.map(({ provider, consentedTypes }) => ({
+    provider, recordType: { in: types.filter(type => consentedTypes.includes(type)) },
+  }));
+  if (!connections.length) return [];
+  const period = { gte: from, lt: to };
+  const [workouts, details] = await Promise.all([
+    db.mobileHealthRecord.findMany({ where: { userId, startAt: period, OR: shared(['workout']) }, select, orderBy: { startAt: 'desc' }, take: 500 }),
+    db.mobileHealthRecord.findMany({ where: { userId, startAt: period, OR: shared(WORKOUT_DETAIL_TYPES) }, select, orderBy: { startAt: 'desc' }, take: 5000 }),
+  ]);
+  return buildCanonicalActivities(userId, [...workouts, ...details], [], to)
+    .sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
+}

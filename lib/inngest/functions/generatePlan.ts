@@ -50,7 +50,7 @@ export const generatePlanFunction = inngest.createFunction(
       });
       invalidateCacheTags(cacheTags.userPlans(userId));
 
-      const { stats, gentlerStart } = await calculateAthleteBaseline(userId);
+      const { stats, gentlerStart, healthOnly } = await calculateAthleteBaseline(userId);
 
       // Fetch or update user profile with latest VDOT & HR
       const profile = await db.userProfile.findUnique({
@@ -77,7 +77,7 @@ export const generatePlanFunction = inngest.createFunction(
         },
       });
 
-      return { stats, maxHr, restingHr, vdot, gentlerStart };
+      return { stats, maxHr, restingHr, vdot, gentlerStart, healthOnly };
     });
 
     // STEP 2: Compute periodization framework (CPU)
@@ -116,6 +116,7 @@ export const generatePlanFunction = inngest.createFunction(
         paces,
         zones,
         skeleton: skeleton as unknown as PeriodizationPlanSkeleton,
+        allowAi: baseline.healthOnly,
       });
     });
 

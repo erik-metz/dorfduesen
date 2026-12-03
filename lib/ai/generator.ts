@@ -44,6 +44,8 @@ export interface PlanGenerationContext {
   paces: TrainingPaces;
   zones: HeartRateZone[];
   skeleton: PeriodizationPlanSkeleton;
+  /** False when the plan is based on Strava data, which must not be sent to the model. */
+  allowAi: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ export async function generatePlanWithGrok(
   context: PlanGenerationContext
 ): Promise<GeneratedWeek[]> {
   // Beginner progressions are fully determined by the run/walk schedule; a model would only add risk.
-  if (context.skeleton.mode === "RUN_WALK") return generateAlgorithmicPlan(context);
+  if (context.skeleton.mode === "RUN_WALK" || !context.allowAi) return generateAlgorithmicPlan(context);
 
   const hasValidApiKey =
     process.env.XAI_API_KEY &&

@@ -15,6 +15,8 @@ import { InputError, validateCoachBody } from '@/lib/training/validation';
 const headers = { 'Cache-Control': 'private, no-store' };
 const titleLength = 70;
 const pageSize = 20;
+// Earlier answers may quote Strava data, which must no longer be sent to the model.
+const HEALTH_ONLY_SINCE = new Date('2026-12-03T00:00:00Z');
 const clientId = /^[a-f0-9-]{36}$/i;
 
 function json(data: unknown, status = 200) {
@@ -161,7 +163,7 @@ export async function coachPost(request: Request, userId: string | undefined) {
       : await tx.coachConversation.create({ data: { userId, title: question.slice(0, titleLength) } });
     if (!conversation) return { kind: 'missing' as const };
     const history = await tx.coachTurn.findMany({
-      where: { conversationId: conversation.id, status: 'COMPLETE' },
+      where: { conversationId: conversation.id, status: 'COMPLETE', createdAt: { gte: HEALTH_ONLY_SINCE } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 8,
       select: { question: true, answer: true, proposal: true },
     });

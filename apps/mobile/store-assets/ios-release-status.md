@@ -65,8 +65,8 @@ anderen Rechner müssen Profil und passende Signing-Identität sicher vorhanden 
 
 - Verantwortlicher und Kontakt für Datenschutz/Support vom Anbieter bestätigt:
   Erik Metz, Schleegasse 7, 68647 Biblis, Germany; metzmade@pm.me.
-- Vorgesehene URLs: `https://dorfduesen.de/datenschutz` und
-  `https://dorfduesen.de/support` (nach Deployment öffentlich prüfen).
+- Vorgesehene URLs: `https://dorfduesen.vercel.app/datenschutz` und
+  `https://dorfduesen.vercel.app/support` (nach Deployment öffentlich prüfen).
 
 Es wurde kein neuer Vertrag angenommen. Siehe Schritt 3 für den Build- und
 Uploadstatus.
@@ -114,7 +114,7 @@ Uploadstatus.
 - App-Name Dorfdüsen, Untertitel „Laufen. Fortschritt. Team.“ und Hauptkategorie
   Health & Fitness.
 - Deutscher Werbetext, Beschreibung und Schlüsselwörter aus
-  `store-listing-de.md`; Support-URL ist `https://dorfduesen.de/support`.
+  `store-listing-de.md`; Support-URL ist `https://dorfduesen.vercel.app/support`.
 - Fünf iPhone-Screenshots hochgeladen. Die von Apple akzeptierten Maße der
   gewählten iPhone-Gruppe sind 1206 × 2622 Pixel; skalierte Kopien liegen in
   `screenshots/ios-6.3/`.
@@ -186,3 +186,11 @@ verarbeiteten Build prüfen und die Einreichung vorbereiten.
 - Build 19: `expo-build-properties` → `ios.enableSceneSupport: true` (AppDelegate ohne eigenes Fenster,
   `UIApplicationSceneManifest` mit `EXExpoAppSceneDelegate`). Ab Expo SDK 58 ist das im Template
   enthalten und die Option entfällt. Build 18 nicht verwenden.
+
+## 3. Dezember 2026: Anmeldung mit Apple, Build 20
+
+- `com.apple.developer.applesignin` ist für die App-ID aktiv. Neues Profil `Dorfduesen App Store 2026-12-03`
+  (ID `H2JG2H97R7`, UUID `17fa0256-…`, Push, HealthKit und Apple-Anmeldung); das Profil vom 1. Dezember ist ungültig.
+- Damit die Kontolöschung Apples Verbindung widerruft, braucht Vercel `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID` und
+  `APPLE_SIGN_IN_PRIVATE_KEY`. Google-Anmeldung braucht `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET`
+  (Weiterleitung `https://dorfduesen.vercel.app/api/auth/google/callback`); ohne sie blendet die App den Knopf aus.

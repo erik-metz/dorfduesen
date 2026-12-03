@@ -68,7 +68,7 @@ export async function getCoachProfileData(userId: string) {
     calculatedVdot: effectiveVdot,
     calculatedMaxHr: effectiveMaxHr,
     calculatedRestingHeartrate: calculationProfile.restingHeartrate,
-    healthOverview: buildHealthOverview(healthRecords, activities, now),
+    healthOverview: buildHealthOverview(healthRecords, activities.filter(activity => !activity.stravaId.startsWith('health:')), now),
   };
 }
 

@@ -1,5 +1,6 @@
 import { weekRange, monthRange, shiftDay, berlinMidnight } from '@/lib/time';
 import { db } from '@/lib/db';
+import { byClubMember, clubMember } from '@/lib/data/club-members';
 import { buildTeamChallenge, teamContributions } from './team-challenge';
 import { BADGE_DEFINITIONS, ensureBadgesSeeded } from './badge-definitions';
 import { computeHighlights, HIGHLIGHTS_START_WEEK } from './weekly-highlights';
@@ -221,7 +222,7 @@ export async function getWeeklyChampions(startOfWeek = getStartOfWeek(), userId?
   if (getWeekKey(startOfWeek) >= HIGHLIGHTS_START_WEEK) return getHighlights(startOfWeek, userId);
   const weekActivities = await db.activity.findMany({
     where: {
-      ...(userId ? { userId } : {}),
+      ...(userId ? { userId } : byClubMember),
       startDate: { gte: startOfWeek, lt: weekRange(startOfWeek).end },
     },
     select: {
@@ -247,12 +248,12 @@ async function getHighlights(start: Date, userId?: string): Promise<ChampionTitl
   const historyStart = berlinMidnight(shiftDay(range.key, -28));
   const [activities, goals, users, pastHonors] = await Promise.all([
     db.activity.findMany({
-      where: { ...(userId ? { userId } : {}), startDate: { gte: historyStart, lt: range.end } },
+      where: { ...(userId ? { userId } : byClubMember), startDate: { gte: historyStart, lt: range.end } },
       select: { startDate: true, startDateLocal: true, sportType: true, distance: true, movingTime: true,
         user: { select: { id: true, firstname: true, lastname: true, username: true, profile: true } } },
     }),
-    db.weeklyGoal.findMany({ where: { weekKey: range.key, ...(userId ? { userId } : {}) } }),
-    db.user.findMany({ where: userId ? { id: userId } : {}, select: { id: true, createdAt: true } }),
+    db.weeklyGoal.findMany({ where: { weekKey: range.key, ...(userId ? { userId } : byClubMember) } }),
+    db.user.findMany({ where: userId ? { id: userId } : clubMember, select: { id: true, createdAt: true } }),
     db.weeklyTitleHolder.groupBy({ by: ['userId'], where: { weekKey: { lt: range.key }, isFinalized: true }, _count: { _all: true } }),
   ]);
   return computeHighlights(activities, range.key, goals, users,
@@ -300,6 +301,7 @@ export async function getArenaData(
   // 1. Fetch current week's activities for Champions calculation & weekly KPI
   const weekActivities = await db.activity.findMany({
     where: {
+      ...byClubMember,
       startDate: { gte: startOfWeek, lt: weekRange(startOfWeek).end },
     },
     select: {
@@ -329,7 +331,7 @@ export async function getArenaData(
 
   // 3. Team-Challenge (Monthly 1,000 km mission)
   const monthActivities = await db.activity.findMany({
-    where: { startDate: { gte: startOfMonth, lt: monthRange(now).end, lte: now }, movingTime: { gt: 0 } },
+    where: { ...byClubMember, startDate: { gte: startOfMonth, lt: monthRange(now).end, lte: now }, movingTime: { gt: 0 } },
     select: { userId: true, distance: true, manualDistance: true, extractedDistance: true, movingTime: true, startDate: true },
   });
   const challenge = buildTeamChallenge(teamContributions(monthActivities, now, now), now);
@@ -390,6 +392,7 @@ export async function getArenaLeaderboard(
   const groups = await db.activity.groupBy({
     by: ['userId', 'sportType'],
     where: {
+      ...byClubMember,
       ...(dateFilter ? { startDate: dateFilter } : {}),
       ...(sportFilter ? { sportType: sportFilter } : {}),
     },
@@ -398,6 +401,7 @@ export async function getArenaLeaderboard(
   });
   const correctedActivities = await db.activity.findMany({
     where: {
+      ...byClubMember,
       ...(dateFilter ? { startDate: dateFilter } : {}),
       ...(sportFilter ? { sportType: sportFilter } : {}),
       OR: [{ extractedDistance: { not: null } }, { manualDistance: { not: null } }],

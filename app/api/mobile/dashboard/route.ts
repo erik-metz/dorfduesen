@@ -23,7 +23,8 @@ export async function GET(request: Request) {
   const page = searchParams.get('page') ?? undefined;
   const sport = searchParams.get('sport') ?? undefined;
   const requestedUserId = searchParams.get('userId');
-  const targetUser = requestedUserId && requestedUserId !== user.id
+  // The store review account only sees its own sample data.
+  const targetUser = requestedUserId && requestedUserId !== user.id && user.role !== 'REVIEWER'
     ? await getMobileTargetUser(requestedUserId)
     : user;
   if (!targetUser) return NextResponse.json({ error: 'Mitglied nicht gefunden.' }, { status: 404, headers });

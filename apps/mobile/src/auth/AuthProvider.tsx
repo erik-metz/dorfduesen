@@ -1,13 +1,15 @@
 import { fetch as streamFetch } from 'expo/fetch';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { Alert } from 'react-native';
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated';
-/** Set when Strava sign-in worked but the athlete is not (yet) an approved club member. */
+/** Set when the sign-in worked but the person is not (yet) an approved club member. */
 export type AccessNotice = 'pending' | 'rejected' | null;
 
 export type MobileUser = {
@@ -20,6 +22,9 @@ export type MobileUser = {
   city: string | null;
   country: string | null;
   role?: string | null;
+  /** Linked sign-in methods besides Strava. */
+  identities?: string[];
+  googleAvailable?: boolean;
   activityCount: number;
   scope?: string | null;
   lastSync?: string | null;
@@ -31,6 +36,10 @@ type AuthContextValue = {
   error: string | null;
   accessNotice: AccessNotice;
   login: () => Promise<void>;
+  /** With link, the Apple or Google account is added to the signed-in member. */
+  loginWithApple: (link?: boolean) => Promise<void>;
+  loginWithGoogle: (link?: boolean) => Promise<void>;
+  loginWithPassword: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   apiFetch: (path: string, init?: RequestInit, streaming?: boolean) => Promise<Response>;
@@ -59,7 +68,7 @@ const USER_KEY = 'dorfduesen_mobile_cached_user';
 const DATA_CACHE_PREFIX = 'dorfduesen_mobile_cache_v1:';
 const PENDING_STATE_KEY = 'dorfduesen_mobile_oauth_state';
 const PENDING_VERIFIER_KEY = 'dorfduesen_mobile_pkce_verifier';
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 const APP_REDIRECT_URI = 'dorfduesen://auth/callback';
 const PUSH_TOKEN_KEY = 'dorfduesen_push_token';
 
@@ -83,6 +92,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState<string | null>(null);
   const [accessNotice, setAccessNotice] = useState<AccessNotice>(null);
   const processingCallback = useRef(false);
+  const linkingAccount = useRef(false);
   const processedStates = useRef(new Set<string>());
   const responseCache = useRef(new Map<string, CachedResponse>());
   const pendingRequests = useRef(new Map<string, Promise<Response>>());
@@ -115,19 +125,45 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setStatus('authenticated');
   }, []);
 
+  /** Sign in with an Apple or Google proof, or link it to the signed-in member. */
+  const submitCredentials = useCallback(async (path: string, body: Record<string, unknown>, link = false) => {
+    if (!API_BASE_URL) throw new Error('EXPO_PUBLIC_API_URL ist nicht konfiguriert.');
+    const currentToken = link ? await SecureStore.getItemAsync(TOKEN_KEY) : null;
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}) },
+      body: JSON.stringify({ ...body, ...(link ? { link } : {}) }),
+    });
+    const payload = await readJson(response);
+    if (!response.ok) throw new Error(typeof payload.error === 'string' ? payload.error : 'Die Anmeldung konnte nicht abgeschlossen werden.');
+    if (payload.linked === true && currentToken) {
+      await loadUser(currentToken);
+      Alert.alert('Verknüpft', 'Du kannst dich ab jetzt auch damit bei Dorfdüsen anmelden.');
+    } else if (payload.access === 'pending' || payload.access === 'rejected') {
+      setAccessNotice(payload.access);
+      setUser(null);
+      setStatus('anonymous');
+    } else if (typeof payload.token === 'string') {
+      await SecureStore.setItemAsync(TOKEN_KEY, payload.token);
+      await loadUser(payload.token);
+    } else throw new Error('Die Anmeldung konnte nicht abgeschlossen werden.');
+  }, [loadUser]);
+
   const processAuthCallback = useCallback(async (url: string) => {
     if (processingCallback.current) return;
     const parsed = Linking.parse(url);
     const params = parsed.queryParams ?? {};
     const code = typeof params.code === 'string' ? params.code : null;
     const state = typeof params.state === 'string' ? params.state : null;
+    const ticket = typeof params.ticket === 'string' ? params.ticket : null;
     const authError = typeof params.error === 'string' ? params.error : null;
-    if (!code && !authError) return;
+    if (!code && !ticket && !authError) return;
     if (state && processedStates.current.has(state)) return;
     if (state) processedStates.current.add(state);
 
     processingCallback.current = true;
-    setStatus('loading');
+    const link = linkingAccount.current;
+    if (!link) setStatus('loading');
     setError(null);
     try {
       const [expectedState, verifier] = await Promise.all([
@@ -143,7 +179,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setStatus('anonymous');
         return;
       }
-      if (authError) throw new Error('Die Anmeldung bei Strava wurde abgebrochen.');
+      if (authError) throw new Error('Die Anmeldung wurde abgebrochen.');
+      if (ticket) {
+        await submitCredentials('/api/auth/mobile/identity', { provider: 'google', ticket, verifier }, link);
+        return;
+      }
       if (!code || !API_BASE_URL) throw new Error('Die Anmeldung konnte nicht abgeschlossen werden.');
 
       const response = await fetch(`${API_BASE_URL}/api/auth/mobile/exchange`, {
@@ -159,15 +199,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await SecureStore.setItemAsync(TOKEN_KEY, payload.token);
       await loadUser(payload.token);
     } catch (callbackError) {
+      if (link) {
+        Alert.alert('Verknüpfung fehlgeschlagen', errorMessage(callbackError));
+        return;
+      }
       setUser(null);
       setStatus('anonymous');
       setError(errorMessage(callbackError));
     } finally {
+      linkingAccount.current = false;
       await SecureStore.deleteItemAsync(PENDING_STATE_KEY);
       await SecureStore.deleteItemAsync(PENDING_VERIFIER_KEY);
       processingCallback.current = false;
     }
-  }, [loadUser]);
+  }, [loadUser, submitCredentials]);
 
   useEffect(() => {
     let active = true;
@@ -210,10 +255,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => { active = false; subscription.remove(); };
   }, [loadUser, processAuthCallback]);
 
-  const login = useCallback(async () => {
+  const browserLogin = useCallback(async (loginPath: string, link = false) => {
+    linkingAccount.current = link;
     setError(null);
     setAccessNotice(null);
-    setStatus('loading');
+    if (!link) setStatus('loading');
     try {
       if (!API_BASE_URL) throw new Error('EXPO_PUBLIC_API_URL ist nicht konfiguriert.');
       const state = Crypto.randomUUID();
@@ -228,7 +274,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await SecureStore.setItemAsync(PENDING_STATE_KEY, state);
       await SecureStore.setItemAsync(PENDING_VERIFIER_KEY, verifier);
 
-      const loginUrl = new URL('/api/auth/strava/login', API_BASE_URL);
+      const loginUrl = new URL(loginPath, API_BASE_URL);
       loginUrl.searchParams.set('platform', 'mobile');
       loginUrl.searchParams.set('state', state);
       loginUrl.searchParams.set('code_challenge', challenge);
@@ -236,17 +282,63 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (result.type === 'success') {
         await processAuthCallback(result.url);
       } else if (result.type === 'cancel' || result.type === 'dismiss') {
+        linkingAccount.current = false;
         await SecureStore.deleteItemAsync(PENDING_STATE_KEY);
         await SecureStore.deleteItemAsync(PENDING_VERIFIER_KEY);
-        setStatus('anonymous');
+        if (!link) setStatus('anonymous');
       }
     } catch (loginError) {
       await SecureStore.deleteItemAsync(PENDING_STATE_KEY);
       await SecureStore.deleteItemAsync(PENDING_VERIFIER_KEY);
+      linkingAccount.current = false;
+      if (link) {
+        Alert.alert('Verknüpfung fehlgeschlagen', errorMessage(loginError));
+        return;
+      }
       setStatus('anonymous');
       setError(errorMessage(loginError));
     }
   }, [processAuthCallback]);
+
+  const login = useCallback(() => browserLogin('/api/auth/strava/login'), [browserLogin]);
+  const loginWithGoogle = useCallback((link = false) => browserLogin('/api/auth/google/login', link), [browserLogin]);
+
+  const loginWithApple = useCallback(async (link = false) => {
+    setError(null);
+    setAccessNotice(null);
+    try {
+      const nonce = Crypto.randomUUID();
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME],
+        nonce: await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce),
+      });
+      if (!link) setStatus('loading');
+      await submitCredentials('/api/auth/mobile/identity', {
+        provider: 'apple', identityToken: credential.identityToken, authorizationCode: credential.authorizationCode, nonce,
+        firstname: credential.fullName?.givenName, lastname: credential.fullName?.familyName,
+      }, link);
+    } catch (appleError) {
+      if ((appleError as { code?: string }).code === 'ERR_REQUEST_CANCELED') return;
+      if (link) {
+        Alert.alert('Verknüpfung fehlgeschlagen', errorMessage(appleError));
+        return;
+      }
+      setStatus('anonymous');
+      setError(errorMessage(appleError));
+    }
+  }, [submitCredentials]);
+
+  const loginWithPassword = useCallback(async (email: string, password: string) => {
+    setError(null);
+    setAccessNotice(null);
+    setStatus('loading');
+    try {
+      await submitCredentials('/api/auth/mobile/password', { email, password });
+    } catch (passwordError) {
+      setStatus('anonymous');
+      setError(errorMessage(passwordError));
+    }
+  }, [submitCredentials]);
 
   const logout = useCallback(async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
@@ -396,7 +488,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [apiFetch, clearResponseCache, user?.id]);
 
   return (
-    <AuthContext.Provider value={{ status, user, error, accessNotice, login, logout, deleteAccount, apiFetch, getCachedJson }}>
+    <AuthContext.Provider value={{ status, user, error, accessNotice, login, loginWithApple, loginWithGoogle, loginWithPassword, logout, deleteAccount, apiFetch, getCachedJson }}>
       {children}
     </AuthContext.Provider>
   );

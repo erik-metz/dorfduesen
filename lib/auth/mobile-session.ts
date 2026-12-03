@@ -49,19 +49,19 @@ export async function exchangeMobileAuthCode(code: string, verifier: string): Pr
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   if (challenge !== authCode.codeChallenge) return null;
 
-  const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
-  const created = await db.$transaction(async (tx) => {
-    const consumed = await tx.mobileAuthCode.deleteMany({
-      where: { id: authCode.id, expiresAt: { gt: now } },
-    });
-    if (consumed.count !== 1) return false;
-    await tx.mobileSession.deleteMany({ where: { expiresAt: { lte: now } } });
-    await tx.mobileSession.create({ data: { userId: authCode.userId, tokenHash: hashMobileSecret(token), expiresAt } });
-    return true;
-  });
+  const consumed = await db.mobileAuthCode.deleteMany({ where: { id: authCode.id, expiresAt: { gt: now } } });
+  return consumed.count === 1 ? createMobileSession(authCode.userId) : null;
+}
 
-  return created ? { token, expiresAt } : null;
+export async function createMobileSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+  const now = new Date();
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);
+  await db.$transaction([
+    db.mobileSession.deleteMany({ where: { expiresAt: { lte: now } } }),
+    db.mobileSession.create({ data: { userId, tokenHash: hashMobileSecret(token), expiresAt } }),
+  ]);
+  return { token, expiresAt };
 }
 
 export async function getMobileSessionUserId(token: string): Promise<string | null> {

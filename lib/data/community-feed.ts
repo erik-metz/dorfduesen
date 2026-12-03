@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { db } from '@/lib/db';
+import { byClubMember } from '@/lib/data/club-members';
 import { cacheTags } from '@/lib/cache-tags';
 
 export async function getCommunityFeedData() {
@@ -9,6 +10,7 @@ export async function getCommunityFeedData() {
 
   const [rawActivities, groups, totals] = await Promise.all([
     db.activity.findMany({
+      where: byClubMember,
       select: {
         id: true, stravaId: true, userId: true, name: true, distance: true,
         extractedDistance: true, manualDistance: true, sportType: true, startDate: true,
@@ -19,12 +21,13 @@ export async function getCommunityFeedData() {
     }),
     db.activity.groupBy({
       by: ['userId'],
+      where: byClubMember,
       _sum: { distance: true },
       _count: { _all: true },
       orderBy: { _sum: { distance: 'desc' } },
       take: 3,
     }),
-    db.activity.aggregate({ _sum: { distance: true } }),
+    db.activity.aggregate({ where: byClubMember, _sum: { distance: true } }),
   ]);
 
   const users = await db.user.findMany({

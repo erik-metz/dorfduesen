@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { byClubMember } from '@/lib/data/club-members';
 import { monthRange } from '@/lib/time';
 import { cacheTags, invalidateCacheTags } from '@/lib/cache-tags';
 import { TEAM_BADGE_PREFIX, TEAM_TARGET_KM, teamContributions, teamMonthLabel } from './team-challenge';
@@ -9,7 +10,7 @@ export async function awardMonthlyTeamChallenge(reference = new Date(), now = ne
   const awarded = await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('team-mission'), hashtext(${range.key}))::text`;
     const activities = await tx.activity.findMany({
-      where: { startDate: { gte: range.start, lt: range.end, lte: now }, movingTime: { gt: 0 } },
+      where: { ...byClubMember, startDate: { gte: range.start, lt: range.end, lte: now }, movingTime: { gt: 0 } },
       select: { userId: true, distance: true, manualDistance: true, extractedDistance: true, movingTime: true, startDate: true },
     });
     const contributions = teamContributions(activities, reference, now);

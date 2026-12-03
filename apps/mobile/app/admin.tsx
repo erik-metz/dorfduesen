@@ -24,6 +24,10 @@ function personName(request: AccessRequest) {
   return [request.firstname, request.lastname].filter(Boolean).join(' ') || request.username || 'Unbekannt';
 }
 
+function signInLabel(id: string) {
+  return id.startsWith('apple:') ? 'Anmeldung mit Apple' : id.startsWith('google:') ? 'Anmeldung mit Google' : `Strava ${id}`;
+}
+
 export default function AdminScreen() {
   const { status, user, apiFetch } = useAuth();
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -77,7 +81,7 @@ export default function AdminScreen() {
             : <View style={[styles.avatar, styles.avatarPlaceholder]}><Text style={styles.initial}>{personName(request).slice(0, 1)}</Text></View>}
           <View style={styles.personText}>
             <Text style={styles.name} numberOfLines={1}>{personName(request)}</Text>
-            <Text style={styles.meta} numberOfLines={1}>{[request.city, `Strava ${request.stravaAthleteId}`].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.meta} numberOfLines={1}>{[request.city, signInLabel(request.stravaAthleteId)].filter(Boolean).join(' · ')}</Text>
             <Text style={styles.meta}>
               {request.attemptCount > 0
                 ? `${dateFormat.format(new Date(request.lastAttemptAt))} · ${request.attemptCount} ${request.attemptCount === 1 ? 'Versuch' : 'Versuche'}`
@@ -114,7 +118,7 @@ export default function AdminScreen() {
             {overview.pending.length ? overview.pending.map(renderRequest) : <Text style={styles.empty}>Keine offenen Anfragen.</Text>}
             <Text style={styles.section}>Abgelehnt ({overview.rejected.length})</Text>
             {overview.rejected.length ? overview.rejected.map(renderRequest) : <Text style={styles.empty}>Keine abgelehnten Anmeldeversuche.</Text>}
-            <Text style={styles.hint}>Mitglieder entfernen kannst du in der Web-Oberfläche unter dorfduesen.de/admin.</Text>
+            <Text style={styles.hint}>Mitglieder entfernen kannst du in der Web-Oberfläche unter dorfduesen.vercel.app/admin.</Text>
           </>
         ) : null}
       </ScrollView>

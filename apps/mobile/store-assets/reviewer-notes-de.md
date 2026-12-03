@@ -1,28 +1,23 @@
 # Prüferhinweise – App Stores
 
-**Nicht mit persönlichen Zugangsdaten veröffentlichen oder ins Repository eintragen.** Für die Prüfung sind ein dediziertes Testkonto und sichere Zugangsdaten über den jeweiligen vertraulichen Store-Prüfungsbereich bereitzustellen.
+Der Prüferzugang (E-Mail und Passwort) steht nur in App Store Connect und als `REVIEW_LOGIN_EMAIL` und `REVIEW_LOGIN_HASH`
+bei Vercel. Das Konto hat die Rolle `REVIEWER`, eigene Beispieldaten und zählt nicht in Mitgliederlisten, Ranglisten und
+Clubzielen. Nach einer Kontolöschung entsteht es bei der nächsten Anmeldung neu (`lib/auth/reviewer.ts`).
 
-## Geplante Prüfschritte
+## Text für App Store Connect
 
-1. App starten und den Einstieg öffnen.
-2. „Mit Strava anmelden“ wählen. Die Anmeldung verlässt die App im Browser bzw. System-Authentifizierungsfenster und kehrt per Deep Link zurück.
-3. Dashboard mit Laufjahr und Aktivitäten prüfen.
-4. Eine Aktivität öffnen und verfügbare Detailwerte ansehen.
-5. Physiologie, Trophäen und Düsen-Arena öffnen.
-6. „Dorfdüsen-Konto löschen“ im Dashboard wählen, die Konsequenzen prüfen und die Löschung ausdrücklich bestätigen.
+Dorfdüsen is the app of a local running club in Nordheim, Germany. New people are approved by a club admin, so please use the demo account instead of creating a new one.
 
-## Vor Einreichung ergänzen
+HOW TO SIGN IN
+1. On the start screen tap "E-Mail-Login" at the bottom.
+2. Enter the email and password from the App Review sign-in information and tap "Anmelden".
+No third-party account, code or approval is needed. The account has 12 weeks of sample data.
 
-- [ ] Dediziertes Testkonto mit reproduzierbaren Testdaten bereitstellen.
-- [ ] Strava-Anmeldung für den Review-Zeitraum funktionsfähig halten.
-- [ ] Falls die App ohne Strava-Konto nicht vollständig geprüft werden kann: nachvollziehbare Prüferhinweise und freigeschaltete Testdaten bereitstellen.
-- [x] Kontolöschung im Dashboard auffindbar; Löschung löscht zugehörige Datensätze und versucht, Strava-Tokens zu widerrufen.
-- [ ] Finale Datenschutz-URL für Prüfer eintragen, sobald Datenschutzhinweise fachlich vervollständigt sind.
-- [ ] Kontaktperson für Rückfragen und Support ergänzen.
-- [ ] Keine privaten Zugangsdaten, persönlichen Trainingsdaten oder echten Tokens in App-Build, Screenshot, Metadaten oder Git aufnehmen.
+WHAT TO CHECK
+- Dashboard: activities, health overview (tab "Gesundheit"), training zones, trophies
+- Apple Health: Dashboard > "Gesundheit". The app only reads data, after the iOS permission and separate in-app consent.
+- Smart Coach (tab "Coach"): asks for explicit consent before any data is sent to the AI provider xAI.
+- Arena: club goals, rankings and territory map
+- Account deletion: Dashboard > "Konto löschen". The demo account is recreated at the next sign-in, so you can test this.
 
-## Bekannte Einreichungs-Gates
-
-- Datenschutz- und Kontolöschungsablauf muss für die ausgelieferte App dokumentiert und auffindbar sein.
-- Die Verwendung von Strava-Daten, besonders Clubansichten mit Daten anderer Athletinnen und Athleten, vor Einreichung mit den geltenden Strava-Vorgaben abgleichen und erforderliche Freigaben klären.
-- Apple Guideline 4.8 nennt eine Ausnahme für Clients eines bestimmten Drittanbieterdienstes, wenn Nutzer sich direkt beim Drittanbieterkonto anmelden müssen, um dessen Inhalte aufzurufen. Dorfdüsen benötigt Strava für die Laufdaten. Vor Einreichung prüfen, ob Apple diese Ausnahme angesichts zusätzlicher Club-, Health- und Trainingsfunktionen akzeptiert; andernfalls Sign in with Apple ergänzen.
+Sign in with Apple is available. Strava is optional. The app is free, has no purchases and no ads, and is not a medical device.

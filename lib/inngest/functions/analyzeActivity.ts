@@ -129,6 +129,7 @@ export const analyzeActivityFunction = inngest.createFunction(
         targetDistance: matchedWorkout.targetDistance,
         targetPaceMin: matchedWorkout.targetPaceMin,
         targetHrZone: matchedWorkout.targetHrZone,
+        fromHealth: activity.stravaId.startsWith('health:'),
         activityDistanceKm: Math.round((activity.distance / 1000) * 10) / 10,
         activityAvgHr: activity.averageHeartrate,
         activityPaceMinPerKm: activity.averageSpeed ? Math.round((1000 / activity.averageSpeed) / 60 * 10) / 10 : null,
@@ -143,6 +144,7 @@ interface WorkoutMatchResult {
   targetDistance?: number | null;
   targetPaceMin?: string | null;
   targetHrZone?: number | null;
+  fromHealth?: boolean;
   activityDistanceKm?: number;
   activityAvgHr?: number | null;
   activityPaceMinPerKm?: number | null;
@@ -155,7 +157,8 @@ interface WorkoutMatchResult {
 
     // STEP 2: Generate Coach Micro-Feedback (xAI or Rule-based)
     const feedback = await step.run("generate-coach-feedback", async () => {
-      const hasValidApiKey =
+      // Strava data must not be sent to the model.
+      const hasValidApiKey = matchData.fromHealth &&
         process.env.XAI_API_KEY &&
         process.env.XAI_API_KEY.length > 5 &&
         !process.env.XAI_API_KEY.includes("your-xai-api-key");

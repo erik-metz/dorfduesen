@@ -248,7 +248,7 @@ export function CoachChat({ userId, onPlanChanged, onOpenPlan }: {
   if (!consent) {
     return <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
       <h2 className="font-bold text-white">KI-Chat aktivieren</h2>
-      <p className="text-sm leading-relaxed text-zinc-300">Für Antworten verarbeitet xAI deine Chatnachrichten und je nach Frage relevante Ausschnitte aus deinem Trainingsprofil, Strava-Aktivitäten, freigegebenen Gesundheitsdaten, persönlichen Arena-Ergebnissen und Trainingsplänen. Deine Gespräche werden in deinem DorfDüsen-Konto gespeichert und können gelöscht werden.</p>
+      <p className="text-sm leading-relaxed text-zinc-300">Für Antworten verarbeitet xAI deine Chatnachrichten und je nach Frage relevante Ausschnitte aus deinem Trainingsprofil, freigegebenen Health-Daten und Trainingsplänen. Strava-Daten werden nicht an xAI übermittelt. Deine Gespräche werden in deinem DorfDüsen-Konto gespeichert und können gelöscht werden.</p>
       <button type="button" className={primary} onClick={() => { remember(consentKey, COACH_CONSENT_VERSION); setConsent(true); }}>
         Zustimmen und Chat nutzen
       </button>

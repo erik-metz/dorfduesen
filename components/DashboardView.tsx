@@ -296,16 +296,18 @@ export function DashboardView({
               <span>Mein Profil</span>
             </Link>
           )}
-          <a
-            href={`https://www.strava.com/athletes/${user.stravaAthleteId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:text-white transition-colors"
-          >
-            <StravaIcon className="w-3.5 h-3.5 text-[#fc5200]" />
-            <span>Strava Profil</span>
-            <ExternalLink className="w-3 h-3 text-zinc-500" />
-          </a>
+          {/^\d+$/.test(user.stravaAthleteId) && (
+            <a
+              href={`https://www.strava.com/athletes/${user.stravaAthleteId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:text-white transition-colors"
+            >
+              <StravaIcon className="w-3.5 h-3.5 text-[#fc5200]" />
+              <span>Strava Profil</span>
+              <ExternalLink className="w-3 h-3 text-zinc-500" />
+            </a>
+          )}
           <a
             href="/api/auth/logout"
             className="px-3.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors"
@@ -426,9 +428,11 @@ export function DashboardView({
                 )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-white break-words">{displayName}</h1>
-              <p className="text-xs text-zinc-400">
-                Strava Athlete ID: <span className="font-mono text-zinc-300">#{user.stravaAthleteId}</span>
-              </p>
+              {/^\d+$/.test(user.stravaAthleteId) && (
+                <p className="text-xs text-zinc-400">
+                  Strava Athlete ID: <span className="font-mono text-zinc-300">#{user.stravaAthleteId}</span>
+                </p>
+              )}
             </div>
           </div>
 

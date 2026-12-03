@@ -85,7 +85,7 @@ export function AdminPanel({ initialOverview, currentUserId }: { initialOverview
           <div className="min-w-0">
             <p className="font-bold text-white truncate">{name}</p>
             <p className="text-xs text-zinc-400">
-              {[request.city, `Strava ${request.stravaAthleteId}`].filter(Boolean).join(' · ')}
+              {[request.city, request.stravaAthleteId.startsWith('apple:') ? 'Anmeldung mit Apple' : request.stravaAthleteId.startsWith('google:') ? 'Anmeldung mit Google' : `Strava ${request.stravaAthleteId}`].filter(Boolean).join(' · ')}
             </p>
             <p className="text-xs text-zinc-500">
               {request.attemptCount > 0

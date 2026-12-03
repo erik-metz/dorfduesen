@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { clubMember } from '@/lib/data/club-members';
 import { cacheTags, invalidateCacheTags } from '@/lib/cache-tags';
 import { sendPushToUsers } from '@/lib/push/expo';
+import { revokeAppleToken } from '@/lib/auth/apple';
 import { revokeStravaToken } from '@/lib/strava/revoke';
 import { sanitizeAvatarUrl } from '@/lib/utils/avatar';
 
@@ -23,7 +25,7 @@ function displayName(profile: Pick<AccessProfile, 'firstname' | 'lastname' | 'us
 }
 
 /**
- * Record a sign-in attempt by a Strava athlete who is not a member yet.
+ * Record a sign-in attempt by someone who is not a member yet. The id is a Strava athlete id or an identity key.
  * Admins are notified only once, when the first request is created.
  */
 export async function recordAccessAttempt(stravaAthleteId: string, profile: AccessProfile): Promise<{ status: 'PENDING' | 'REJECTED'; isNew: boolean }> {
@@ -73,6 +75,7 @@ export async function getAccessOverview() {
       },
     }),
     db.user.findMany({
+      where: clubMember,
       orderBy: [{ firstname: 'asc' }, { lastname: 'asc' }],
       select: {
         id: true, stravaAthleteId: true, firstname: true, lastname: true, username: true, profile: true,
@@ -152,12 +155,13 @@ export async function removeMember(memberId: string, actingUserId: string): Prom
     select: {
       id: true, role: true, stravaAthleteId: true, firstname: true, lastname: true, username: true,
       profile: true, city: true, country: true, account: { select: { refreshToken: true } },
+      identities: { select: { refreshToken: true } },
     },
   });
   if (!member) return 'not_found';
   if (member.role === 'ADMIN') return 'admin';
 
-  await revokeStravaToken(member.account?.refreshToken);
+  await Promise.all([revokeStravaToken(member.account?.refreshToken), ...member.identities.map(identity => revokeAppleToken(identity.refreshToken))]);
   const profile = {
     firstname: member.firstname, lastname: member.lastname, username: member.username,
     profile: member.profile, city: member.city, country: member.country,

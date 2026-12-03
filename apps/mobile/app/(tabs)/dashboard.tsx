@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { useAuth } from '../../src/auth/AuthProvider';
+import { API_BASE_URL, useAuth } from '../../src/auth/AuthProvider';
 import { requestStravaSync, useStravaSyncSettled } from '../../src/strava/stravaSync';
 import { ActivityDetail } from '../../src/components/ActivityDetail';
 import type { TerritoryData } from '../../../../lib/territory/types';
@@ -64,7 +64,7 @@ function displayName(user: { firstname: string | null; lastname: string | null; 
 }
 
 export default function DashboardScreen() {
-  const { user, logout, deleteAccount, apiFetch, getCachedJson } = useAuth();
+  const { user, logout, deleteAccount, loginWithApple, loginWithGoogle, apiFetch, getCachedJson } = useAuth();
   const params = useLocalSearchParams<{ userId?: string }>();
   const [tab, setTab] = useState<DashboardTab>('Aktivitäten');
   const [data, setData] = useState<DashboardData | null>(null);
@@ -340,10 +340,19 @@ export default function DashboardScreen() {
     finally { setSectionLoading(false); }
   }
 
+  const linkable = [
+    ...(Platform.OS === 'ios' ? [{ key: 'apple', text: 'Apple', onPress: () => void loginWithApple(true) }] : []),
+    ...(user?.googleAvailable ? [{ key: 'google', text: 'Google', onPress: () => void loginWithGoogle(true) }] : []),
+  ].filter(item => !user?.identities?.includes(item.key));
+  function chooseLink() {
+    Alert.alert('Anmeldung verknüpfen', 'Damit meldest du dich künftig ohne Strava an. Dein Konto und deine Daten bleiben gleich.',
+      [...linkable.map(({ text, onPress }) => ({ text, onPress })), { text: 'Abbrechen', style: 'cancel' as const }]);
+  }
+
   function confirmAccountDeletion() {
     Alert.alert(
       'Konto dauerhaft löschen?',
-      'Dein Dorfdüsen-Konto, deine gespeicherten Aktivitäten, Gesundheitsdaten und Trainingsdaten werden gelöscht. Die Strava-Verbindung wird widerrufen, soweit Strava erreichbar ist. Diese Aktion kann nicht rückgängig gemacht werden.',
+      'Dein Dorfdüsen-Konto, deine gespeicherten Aktivitäten, Gesundheitsdaten und Trainingsdaten werden gelöscht. Verbindungen zu Strava und Apple werden widerrufen, soweit die Dienste erreichbar sind. Diese Aktion kann nicht rückgängig gemacht werden.',
       [
         { text: 'Abbrechen', style: 'cancel' },
         { text: 'Konto löschen', style: 'destructive', onPress: () => void deleteAccount().catch((deleteError) => Alert.alert('Löschen fehlgeschlagen', deleteError instanceof Error ? deleteError.message : 'Bitte versuche es erneut.')) },
@@ -359,8 +368,9 @@ export default function DashboardScreen() {
           onSelect={id => { setSelectedUserId(id === user?.id ? null : id); setTab('Aktivitäten'); }} />
       </View> : <View style={styles.memberHeading}><Text style={styles.memberHeadingText}>DEIN TRAINING</Text><Pressable accessibilityRole="button" onPress={() => void logout()}><Text style={styles.logout}>Abmelden</Text></Pressable></View>}
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 16, alignItems: 'center' }}>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://dorfduesen.de/datenschutz')}><Text style={styles.actionLink}>Datenschutz</Text></Pressable>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://dorfduesen.de/support')}><Text style={styles.actionLink}>Support</Text></Pressable>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${API_BASE_URL}/datenschutz`)}><Text style={styles.actionLink}>Datenschutz</Text></Pressable>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${API_BASE_URL}/support`)}><Text style={styles.actionLink}>Support</Text></Pressable>
+        {user && user.role !== 'REVIEWER' && linkable.length ? <Pressable accessibilityRole="button" onPress={chooseLink}><Text style={styles.actionLink}>Anmeldung</Text></Pressable> : null}
         <Pressable accessibilityRole="button" onPress={confirmAccountDeletion} style={{ paddingVertical: 8, paddingHorizontal: 4 }}><Text style={styles.deleteAccount}>Konto löschen</Text></Pressable>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void loadDashboard()}><Text style={styles.actionLink}>Erneut versuchen</Text></Pressable></View> : null}
@@ -368,10 +378,12 @@ export default function DashboardScreen() {
         <View style={styles.profileCard}>
           {data.user.profile ? <Image source={{ uri: data.user.profile }} style={styles.profileAvatar} /> : <View style={[styles.profileAvatar, styles.profileAvatarPlaceholder]}><Text style={styles.profileInitial}>{titleName.slice(0, 1)}</Text></View>}
           <View style={styles.profileInfo}>
-            <View style={styles.profileMeta}><Text style={styles.verified}>VERIFIZIERT VIA STRAVA</Text>{data.user.city ? <Text style={styles.city}>{data.user.city}</Text> : null}</View>
+            <View style={styles.profileMeta}><Text style={styles.verified}>{/^\d+$/.test(data.user.stravaAthleteId) ? 'VERIFIZIERT VIA STRAVA' : 'CLUBMITGLIED'}</Text>{data.user.city ? <Text style={styles.city}>{data.user.city}</Text> : null}</View>
             <Text style={styles.profileName}>{titleName}</Text>
-            <Text style={styles.athleteId}>Strava Athlete ID: #{data.user.stravaAthleteId}</Text>
-            <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`https://www.strava.com/athletes/${encodeURIComponent(data.user.stravaAthleteId)}`)}><Text style={styles.stravaLink}>Strava Profil ↗</Text></Pressable>
+            {/^\d+$/.test(data.user.stravaAthleteId) ? <>
+              <Text style={styles.athleteId}>Strava Athlete ID: #{data.user.stravaAthleteId}</Text>
+              <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`https://www.strava.com/athletes/${encodeURIComponent(data.user.stravaAthleteId)}`)}><Text style={styles.stravaLink}>Strava Profil ↗</Text></Pressable>
+            </> : null}
           </View>
         </View>
         <View style={styles.tabGrid}>

@@ -244,33 +244,24 @@ test('database: coach health data covers every day despite thousands of watch sa
 
 test('database: mobile coach streams owned data, saves the reply and accepts a proposal once', { skip: !url }, async () => {
   const [athlete, other] = await Promise.all([user(), user()]);
-  const [own, foreign] = await Promise.all([
-    db.activity.create({ data: { ...activityData(athlete.id, '2026-01-05T10:00:00Z'), manualDistance: 7500 } }),
-    db.activity.create({ data: activityData(other.id, '2026-01-05T10:00:00Z', 99000) }),
-  ]);
+  // Strava activities must never reach the coach model.
+  await db.activity.create({ data: { ...activityData(athlete.id, '2026-01-05T10:00:00Z'), manualDistance: 99000 } });
   const { readCoachData } = loadTs('lib/coach/chat-data.ts', { '@/lib/db': { db } });
-  assert.equal((await readCoachData(athlete.id, { dataset: 'activity', id: foreign.stravaId })).data, null);
-  assert.equal((await readCoachData(athlete.id, { dataset: 'activity', id: own.stravaId })).data.distanceMeters, 7500);
-
   const provider = 'APPLE_HEALTH';
-  const healthActivity = await db.activity.create({
-    data: {
-      ...activityData(athlete.id, '2026-01-05T10:00:00Z'),
-      stravaId: `health:${athlete.id}:${provider}:test`,
-      averageHeartrate: 145,
-    },
-  });
   const healthRange = { dataset: 'weekly_training', from: '2026-01-05', to: '2026-01-11' };
-  assert.equal((await readCoachData(athlete.id, healthRange)).data.weeks[0].sessions, 1);
-  await db.mobileHealthConnection.create({
-    data: { userId: athlete.id, provider, consentedAt: new Date(), consentedTypes: ['workout'] },
-  });
-  assert.equal((await readCoachData(athlete.id, healthRange)).data.weeks[0].sessions, 2);
-  assert.equal((await readCoachData(athlete.id, { dataset: 'activity', id: healthActivity.id })).data.averageHeartrate, null);
-  await db.mobileHealthConnection.update({
-    where: { userId_provider: { userId: athlete.id, provider } }, data: { revokedAt: new Date() },
-  });
-  assert.equal((await readCoachData(athlete.id, { dataset: 'activity', id: healthActivity.id })).data, null);
+  const workout = userId => ({ userId, provider, recordId: crypto.randomUUID(), recordType: 'workout',
+    startAt: new Date('2026-01-05T10:00:00Z'), endAt: new Date('2026-01-05T10:45:00Z'),
+    value: { activityType: 37, duration: 2700, totalDistance: { quantity: 7500, unit: 'm' } } });
+  await db.mobileHealthRecord.createMany({ data: [workout(athlete.id), workout(other.id)] });
+  assert.equal((await readCoachData(athlete.id, healthRange)).data.weeks.length, 0);
+  const consent = { userId_provider: { userId: athlete.id, provider } };
+  await db.mobileHealthConnection.create({ data: { userId: athlete.id, provider, consentedAt: new Date(), consentedTypes: ['workout'] } });
+  const { activities } = (await readCoachData(athlete.id, { ...healthRange, dataset: 'activities' })).data;
+  assert.deepEqual([activities.length, activities[0].distanceMeters], [1, 7500]);
+  assert.equal((await readCoachData(athlete.id, { dataset: 'fitness' })).data.history.length, 8);
+  await db.mobileHealthConnection.update({ where: consent, data: { revokedAt: new Date() } });
+  assert.equal((await readCoachData(athlete.id, healthRange)).data.weeks.length, 0);
+  await db.mobileHealthConnection.update({ where: consent, data: { revokedAt: null } });
 
   let aiCalls = 0;
   let dispatched = 0;
@@ -278,8 +269,10 @@ test('database: mobile coach streams owned data, saves the reply and accepts a p
     '@/lib/db': { db },
     '@/lib/auth/session': { getCurrentUser: async () => athlete },
     '@/lib/inngest/client': { inngest: { send: async () => { dispatched++; } } },
-    'next/cache': { revalidateTag() {}, updateTag() {} },
+    'next/cache': { revalidateTag() {}, updateTag() {}, cacheLife() {}, cacheTag() {} },
     'next/server': { NextResponse: { json: Response.json }, after: task => { void task(); } },
+    '@/lib/coach/models': { getCoachModels: async () => [{ id: 'test', effort: null }], chooseDefault: models => models[0], isPremium: () => false, modelOptions: () => [] },
+    '@/lib/coach/spend': { CoachBudgetError: class extends Error {}, estimateCoachCost: () => 0, reserveCoachSpend: async () => async () => {} },
     '@/lib/ai/xai': {
       xai: { responses: { create: async function* ({ input, store }) {
         assert.equal(store, false);

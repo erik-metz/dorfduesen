@@ -17,7 +17,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://dorfduesen.de"),
+  metadataBase: new URL("https://dorfduesen.vercel.app"),
   title: "Dorfdüsen Nordheim | Runclub • Laufen. Rennrad. Eskalieren.",
   description:
     "Dorfdüsen Runclub Nordheim (Biblis) – Lauftruppe mit Spaß am Sport. Sonntagsrunde (5km flach, anfängerfreundlich, kein Mindest-Pace) & Rennrad-Ausfahrten. Zu langsam für Profis, zu schnell fürs Sofa!",
