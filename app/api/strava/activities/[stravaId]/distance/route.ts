@@ -3,7 +3,7 @@ import { getCurrentUser } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { cacheTags, invalidateCacheTags } from '@/lib/cache-tags';
 import { evaluateUserBadges } from '@/lib/arena/badge-engine';
-import { isDistanceEditable } from '@/lib/activity-distance';
+import { isDistanceEditable, isDistanceSport } from '@/lib/activity-distance';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ stravaId: string }> }) {
   const user = await getCurrentUser();
@@ -14,12 +14,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ st
   if (typeof km !== 'number' || !Number.isFinite(km) || km < 0 || km > 1000) {
     return NextResponse.json({ error: 'Distanz muss zwischen 0 und 1000 km liegen.' }, { status: 400 });
   }
-  const activity = await db.activity.findFirst({ where: { stravaId, userId: user.id }, select: { id: true, distance: true, manualDistance: true } });
+  const activity = await db.activity.findFirst({ where: { stravaId, userId: user.id }, select: { id: true, sportType: true, distance: true, manualDistance: true } });
   if (!activity) return NextResponse.json({ error: 'Aktivität nicht gefunden.' }, { status: 404 });
-  // Recorded distances cannot be overridden; an older correction on such a workout may only be removed.
+  // Recorded distances and sports without travel take no manual distance; an older one may only be removed.
   const removesOldCorrection = km === 0 && activity.manualDistance !== null;
-  if (!isDistanceEditable(activity.distance) && !removesOldCorrection) {
-    return NextResponse.json({ error: 'Die Distanz wurde aufgezeichnet und kann nicht geändert werden. Nur Workouts ohne Distanz (z. B. Ergometer) lassen sich bearbeiten.' }, { status: 409 });
+  if (!isDistanceEditable(activity) && !removesOldCorrection) {
+    const error = isDistanceSport(activity.sportType)
+      ? 'Die Distanz wurde aufgezeichnet und kann nicht geändert werden.'
+      : 'Bei dieser Sportart wird keine Strecke zurückgelegt, daher lässt sich keine Distanz eintragen.';
+    return NextResponse.json({ error }, { status: 409 });
   }
   const updated = await db.activity.update({
     where: { id: activity.id }, data: { manualDistance: km === 0 ? null : km * 1000 },

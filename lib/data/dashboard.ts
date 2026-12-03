@@ -32,8 +32,8 @@ async function getDashboardActivitiesCached(userId: string, page: number, sport:
     activities: activities.map((activity) => ({
       ...activity,
       distance: activity.manualDistance ?? activity.extractedDistance ?? activity.distance,
-      // Only workouts recorded without a distance (e.g. ergometer) may be given one by hand.
-      distanceEditable: isDistanceEditable(activity.distance),
+      // Only distance sports recorded without a distance (e.g. rowing machine) may be given one by hand.
+      distanceEditable: isDistanceEditable(activity),
     })),
     stats: { totalDistanceKm: totalDistance / 1000,
       totalHours: (totals._sum.movingTime || 0) / 3600,
