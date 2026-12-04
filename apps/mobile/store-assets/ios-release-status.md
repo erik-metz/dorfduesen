@@ -201,5 +201,5 @@ verarbeiteten Build prüfen und die Einreichung vorbereiten.
 - Veröffentlichung auf `MANUAL` gestellt, weil die App nur per Link verteilt werden soll.
 - Apples Vollständigkeitsprüfung für Version 1.0 mit Build 20 ohne Fehler bestanden. Die App ist noch nicht eingereicht.
 - Text für den Antrag auf Verteilung per Link: `unlisted-request.md`. Der Antrag geht erst nach der Einreichung.
-- Bekannter Fehler auf dem iPad: Die Revierkarte in der Arena füllt nach dem Öffnen nur die halbe Breite, bis die App
-  einmal im Hintergrund war (`TerritoryPanel.tsx`, Breite bleibt beim Startwert 320).
+- Revierkarte auf dem iPad repariert: Sie füllte nach dem Öffnen nur die halbe Breite, weil iOS das erste `onLayout` der Karte
+  nicht meldet. Die Korrektur kommt als Update für Build 20, im Build selbst ist sie nicht enthalten.

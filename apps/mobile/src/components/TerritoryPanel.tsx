@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { TerritoryData } from '../../../../lib/territory/types';
@@ -32,6 +32,11 @@ export function TerritoryPanel({ data, loading = false, error, onRetry, myUserId
   const zoomRef = useRef(0);
   const offsetRef = useRef<[number, number]>([0, 0]);
   const mapRef = useRef<View>(null);
+  const hasMap = Boolean(data);
+  // iOS drops the first onLayout event of the map, which left it at the initial width until the next resize.
+  useLayoutEffect(() => {
+    if (hasMap) mapRef.current?.measure((_x, _y, measured) => { if (measured > 0) setWidth(measured); });
+  }, [hasMap]);
   const mapOriginRef = useRef<[number, number]>([0, 0]);
   const gestureRef = useRef<{ mode: 'pan' | 'pinch'; baseZoom: number; baseOffset: [number, number]; baseDx: number; baseDy: number; distance: number; focalX: number; focalY: number } | null>(null);
   const updateView = (nextZoom: number, nextOffset: [number, number]) => {
