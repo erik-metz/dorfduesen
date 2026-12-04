@@ -194,3 +194,12 @@ verarbeiteten Build prüfen und die Einreichung vorbereiten.
 - Damit die Kontolöschung Apples Verbindung widerruft, braucht Vercel `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID` und
   `APPLE_SIGN_IN_PRIVATE_KEY`. Google-Anmeldung braucht `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET`
   (Weiterleitung `https://dorfduesen.vercel.app/api/auth/google/callback`); ohne sie blendet die App den Knopf aus.
+
+## 4. Dezember 2026: Einreichung vorbereitet
+
+- Neue Screenshots für iPhone (6 Bilder, `APP_IPHONE_67`) und iPad (5 Bilder, `APP_IPAD_PRO_3GEN_129`) hochgeladen, alte ersetzt.
+- Veröffentlichung auf `MANUAL` gestellt, weil die App nur per Link verteilt werden soll.
+- Apples Vollständigkeitsprüfung für Version 1.0 mit Build 20 ohne Fehler bestanden. Die App ist noch nicht eingereicht.
+- Text für den Antrag auf Verteilung per Link: `unlisted-request.md`. Der Antrag geht erst nach der Einreichung.
+- Bekannter Fehler auf dem iPad: Die Revierkarte in der Arena füllt nach dem Öffnen nur die halbe Breite, bis die App
+  einmal im Hintergrund war (`TerritoryPanel.tsx`, Breite bleibt beim Startwert 320).
