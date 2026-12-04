@@ -6,6 +6,8 @@ Clubzielen. Nach einer Kontolöschung entsteht es bei der nächsten Anmeldung ne
 
 ## Text für App Store Connect
 
+This app is intended for unlisted distribution: it is for members of one running club.
+
 Dorfdüsen is the app of a local running club in Nordheim, Germany. New people are approved by a club admin, so please use the demo account instead of creating a new one.
 
 HOW TO SIGN IN
@@ -20,4 +22,4 @@ WHAT TO CHECK
 - Arena: club goals, rankings and territory map
 - Account deletion: Dashboard > "Konto löschen". The demo account is recreated at the next sign-in, so you can test this.
 
-Sign in with Apple is available. Strava is optional. The app is free, has no purchases and no ads, and is not a medical device.
+Sign in with Apple and Google sign-in are available. Strava is optional. The app is free, has no purchases and no ads, and is not a medical device.
