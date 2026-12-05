@@ -203,3 +203,9 @@ verarbeiteten Build prüfen und die Einreichung vorbereiten.
 - Text für den Antrag auf Verteilung per Link: `unlisted-request.md`. Der Antrag geht erst nach der Einreichung.
 - Revierkarte auf dem iPad repariert: Sie füllte nach dem Öffnen nur die halbe Breite, weil iOS das erste `onLayout` der Karte
   nicht meldet. Die Korrektur kommt als Update für Build 20, im Build selbst ist sie nicht enthalten.
+
+## 5. Dezember 2026: Build 21 (iOS) und Android 9
+
+- Enthält die Korrektur der Revierkarte im Build selbst, damit die Prüfung bei Apple sie ohne Update sieht.
+- Fingerprints unverändert (iOS `341b74b3…`, Android `2fbe17c4…`), Updates erreichen weiterhin beide Builds.
+- iOS per API-Key zu App Store Connect hochgeladen, Android als versionCode 9 im internen Test veröffentlicht.
