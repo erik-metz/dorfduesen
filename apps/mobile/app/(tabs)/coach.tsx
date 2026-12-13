@@ -99,6 +99,8 @@ function CoachChat() {
   const [planView, setPlanView] = useState<{ plan: Plan; week: Week | null; number: number }>();
   const scroll = useRef<ScrollView>(null);
   const scrollToLatest = useRef(false);
+  // Streaming follows the answer only while the athlete stays at the bottom; scrolling up reads in peace.
+  const followLatest = useRef(true);
   const loadHistoryOnScroll = useRef(false);
   const action = useRef(false);
   const initialized = useRef(false);
@@ -270,6 +272,7 @@ function CoachChat() {
     setPartial('');
     if (!retry) setDraft('');
     Keyboard.dismiss();
+    followLatest.current = true;
     let finished = false;
     function event(data: SendEvent) {
       if (data.quota) applyQuota(data.quota);
@@ -286,7 +289,9 @@ function CoachChat() {
       }
       if (data.text) setPartial(current => current + data.text);
       if (data.error) setError(data.error);
-      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+      requestAnimationFrame(() => {
+        if (followLatest.current) scroll.current?.scrollToEnd({ animated: false });
+      });
     }
     try {
       const response = await apiFetch(endpoint, {
@@ -411,8 +416,10 @@ function CoachChat() {
       })} /> : null}
     </ScrollView> : <>
       <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={32} onScrollBeginDrag={() => { loadHistoryOnScroll.current = true; }}
+        scrollEventThrottle={32} onScrollBeginDrag={() => { loadHistoryOnScroll.current = true; followLatest.current = false; }}
         onScroll={({ nativeEvent }) => {
+          const fromBottom = nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height - nativeEvent.contentOffset.y;
+          followLatest.current = fromBottom < 80;
           if (!loadHistoryOnScroll.current || nativeEvent.contentOffset.y > 20 || !olderTurns ||
             !conversationId || !turns[0] || busy || sending) return;
           loadHistoryOnScroll.current = false;
