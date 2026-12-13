@@ -366,71 +366,79 @@ const DISTANCE_QUANTITY: Partial<Record<HealthRecordType, string>> = {
   swimming_distance: 'HKQuantityTypeIdentifierDistanceSwimming',
 };
 
+export type WorkoutDetailRequest = { recordId: string; startAt: string; endAt: string; heartRate: boolean; route: boolean };
+
 /**
- * Heart rate, distance and GPS of workouts between `from` and `to`, read only inside each
- * workout's time window so a year of history does not pull every everyday pulse reading.
- * Record ids are the OS sample ids, so samples already imported by the regular sync are not duplicated.
+ * Heart rate, distance and GPS of the given workouts, read only inside each workout's
+ * time window. Record ids are the OS sample ids, so samples the regular sync already
+ * imported are updated in place, never duplicated.
  */
 export async function importWorkoutDetails(
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>,
   types: HealthRecordType[],
-  from: Date,
-  to: Date,
+  workouts: WorkoutDetailRequest[],
   options: { signal?: AbortSignal; accountId?: string } = {},
 ) {
+  if (!workouts.length) return { saved: 0 };
   const records: HealthImportRecord[] = [];
   let provider: NonNullable<typeof deviceHealthProvider>;
+  const windowOf = (workout: WorkoutDetailRequest) => ({ start: new Date(Date.parse(workout.startAt) - 60_000), end: new Date(Date.parse(workout.endAt) + 60_000) });
   if (Platform.OS === 'ios') {
     provider = 'APPLE_HEALTH';
     const hk = await import('@kingstinct/react-native-healthkit');
-    const workouts = await hk.queryWorkoutSamples({ limit: 0, ascending: false, filter: { date: { startDate: from, endDate: to } } });
-    for (const workout of workouts) {
+    const allQuantityTypes: Array<[string, HealthRecordType]> = [
+      ['HKQuantityTypeIdentifierHeartRate', 'heart_rate'],
+      ...Object.entries(DISTANCE_QUANTITY).map(([type, identifier]) => [identifier!, type as HealthRecordType] as [string, HealthRecordType]),
+    ];
+    const quantityTypes = allQuantityTypes.filter(([, type]) => types.includes(type));
+    for (const workout of workouts.filter(item => item.heartRate)) {
       checkAborted(options.signal);
-      const windowFilter = { date: { startDate: new Date(workout.startDate.getTime() - 60_000), endDate: new Date(workout.endDate.getTime() + 60_000) } };
-      const quantityTypes: Array<[string, HealthRecordType]> = [
-        ...(types.includes('heart_rate') ? [['HKQuantityTypeIdentifierHeartRate', 'heart_rate'] as [string, HealthRecordType]] : []),
-        ...Object.entries(DISTANCE_QUANTITY).filter(([type]) => types.includes(type as HealthRecordType)).map(([type, identifier]) => [identifier!, type as HealthRecordType] as [string, HealthRecordType]),
-      ];
+      const { start, end } = windowOf(workout);
       for (const [identifier, recordType] of quantityTypes) {
-        const samples = await hk.queryQuantitySamples(identifier as never, { limit: 0, ascending: true, filter: windowFilter });
+        const samples = await hk.queryQuantitySamples(identifier as never, { limit: 0, ascending: true, filter: { date: { startDate: start, endDate: end } } });
         for (const sample of samples) records.push({
           recordId: sample.uuid, recordType, startAt: sample.startDate.toISOString(), endAt: sample.endDate.toISOString(),
           value: { quantity: sample.quantity, unit: sample.unit, identifier },
           sourceName: sample.sourceRevision?.source?.name ?? null, sourceId: sample.sourceRevision?.source?.bundleIdentifier ?? null,
         });
       }
-      if (types.includes('workout_route')) records.push(...(await healthKitWorkoutRecords(workout, true)).filter(record => record.recordType === 'workout_route'));
-      workout.dispose();
+    }
+    const wantRoutes = workouts.filter(item => item.route);
+    if (wantRoutes.length && types.includes('workout_route')) {
+      const ids = new Set(wantRoutes.map(item => item.recordId));
+      const from = new Date(Math.min(...wantRoutes.map(item => Date.parse(item.startAt))) - 60_000);
+      const to = new Date(Math.max(...wantRoutes.map(item => Date.parse(item.endAt))) + 60_000);
+      const proxies = await hk.queryWorkoutSamples({ limit: 0, ascending: false, filter: { date: { startDate: from, endDate: to } } });
+      for (const proxy of proxies) {
+        checkAborted(options.signal);
+        if (ids.has(proxy.uuid)) records.push(...(await healthKitWorkoutRecords(proxy, true)).filter(record => record.recordType === 'workout_route'));
+        proxy.dispose();
+      }
     }
   } else if (Platform.OS === 'android') {
     provider = 'HEALTH_CONNECT';
     const hc = await import('react-native-health-connect');
     if (!await hc.initialize()) throw new Error('Health Connect ist auf diesem Gerät nicht verfügbar.');
     // Health Connect only allows the last 30 days without the separate history permission.
-    const earliest = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const start = from < earliest ? earliest : from;
-    if (start < to) {
-      const sessions = await hc.readRecords('ExerciseSession', { timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: to.toISOString() } });
-      for (const session of sessions.records as unknown as Array<Record<string, unknown>>) {
-        checkAborted(options.signal);
-        if (typeof session.startTime !== 'string' || typeof session.endTime !== 'string') continue;
-        const timeRangeFilter = { operator: 'between' as const, startTime: new Date(new Date(session.startTime).getTime() - 60_000).toISOString(), endTime: new Date(new Date(session.endTime).getTime() + 60_000).toISOString() };
-        for (const [nativeType, recordType] of [['HeartRate', 'heart_rate'], ['Distance', 'distance']] as const) {
-          if (!types.includes(recordType)) continue;
-          const result = await hc.readRecords(nativeType, { timeRangeFilter });
-          for (const item of result.records as unknown as Array<Record<string, unknown>>) {
-            const metadata = (item.metadata && typeof item.metadata === 'object' ? item.metadata : {}) as Record<string, unknown>;
-            const startAt = typeof item.startTime === 'string' ? item.startTime : null;
-            if (!startAt) continue;
-            const { metadata: _metadata, ...value } = item;
-            records.push({
-              recordId: idOf(metadata.id, `${nativeType}:${startAt}:${JSON.stringify(value).slice(0, 80)}`), recordType, startAt,
-              endAt: typeof item.endTime === 'string' ? item.endTime : null, value,
-              sourceName: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
-              sourceId: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
-              recordedAt: typeof metadata.lastModifiedTime === 'string' ? metadata.lastModifiedTime : null,
-            });
-          }
+    const earliest = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    for (const workout of workouts.filter(item => item.heartRate && Date.parse(item.startAt) >= earliest)) {
+      checkAborted(options.signal);
+      const { start, end } = windowOf(workout);
+      for (const [nativeType, recordType] of [['HeartRate', 'heart_rate'], ['Distance', 'distance']] as const) {
+        if (!types.includes(recordType)) continue;
+        const result = await hc.readRecords(nativeType, { timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() } });
+        for (const item of result.records as unknown as Array<Record<string, unknown>>) {
+          const metadata = (item.metadata && typeof item.metadata === 'object' ? item.metadata : {}) as Record<string, unknown>;
+          const startAt = typeof item.startTime === 'string' ? item.startTime : null;
+          if (!startAt) continue;
+          const { metadata: _metadata, ...value } = item;
+          records.push({
+            recordId: idOf(metadata.id, `${nativeType}:${startAt}:${JSON.stringify(value).slice(0, 80)}`), recordType, startAt,
+            endAt: typeof item.endTime === 'string' ? item.endTime : null, value,
+            sourceName: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
+            sourceId: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
+            recordedAt: typeof metadata.lastModifiedTime === 'string' ? metadata.lastModifiedTime : null,
+          });
         }
       }
     }
@@ -438,6 +446,6 @@ export async function importWorkoutDetails(
     throw new Error('Gesundheitsdaten werden nur in den nativen iOS- und Android-Apps unterstützt.');
   }
   checkAborted(options.signal);
-  if (!records.length) return { provider, saved: 0 };
-  return { provider, saved: await uploadHealthRecords(apiFetch, provider, records, options) };
+  if (!records.length) return { saved: 0 };
+  return { saved: await uploadHealthRecords(apiFetch, provider, records, options) };
 }

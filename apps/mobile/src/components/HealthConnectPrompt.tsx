@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ActivityIndicator, DeviceEventEmitter, Modal, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../auth/AuthProvider';
-import { connectDeviceHealth, DEFAULT_HEALTH_TYPES, deviceHealthProvider, healthCursorKey, HealthReadPermissionError, HEALTH_CONNECTION_CHANGED, HEALTH_SYNC_COMPLETED, importHealthData, importWorkoutDetails, withHealthTimeout, WORKOUT_DETAIL_TYPES, type HealthRecordType } from '../health/healthSync';
+import { connectDeviceHealth, DEFAULT_HEALTH_TYPES, deviceHealthProvider, healthCursorKey, HealthReadPermissionError, HEALTH_CONNECTION_CHANGED, HEALTH_SYNC_COMPLETED, importHealthData, importWorkoutDetails, withHealthTimeout, WORKOUT_DETAIL_TYPES, type HealthRecordType, type WorkoutDetailRequest } from '../health/healthSync';
 
 const SYNC_INTERVAL_MS = 30 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -11,9 +11,10 @@ const OVERLAP_MS = 2 * 60 * 60 * 1000;
 // athlete's real history. Dense samples (heart rate, steps, distance) stay on the short window.
 const HISTORY_DAYS = 365;
 const HISTORY_TYPES: HealthRecordType[] = ['workout', 'resting_heart_rate', 'vo2_max', 'body_mass'];
-// Pulse, distance and GPS inside each workout of the last year, imported backwards in 30-day steps.
-const DETAIL_STEP_DAYS = 14;
-const DETAIL_BUDGET_MS = 40_000;
+// Pulse, distance and GPS of workouts that still lack them, a few workouts per upload so that
+// every finished group counts even if the sync is cut off later.
+const DETAIL_GROUP = 3;
+const DETAIL_BUDGET_MS = 55_000;
 
 type Connection = { provider: string; consentedTypes: string[]; revokedAt: string | null };
 
@@ -76,6 +77,7 @@ export function HealthConnectPrompt() {
             && !dismissed.current && !await AsyncStorage.getItem(upgradeKey).catch(() => null)) {
             upgradeAsked.current = true;
             setUpgrade(true);
+            setVisible(true);
           }
           if (!connection || !connection.consentedTypes.length || (!pending && !(storedCursor > 0 && storedCursor <= startedAt))) {
             if (!dismissed.current) setVisible(true);
@@ -106,19 +108,21 @@ export function HealthConnectPrompt() {
             if (signal.aborted) return;
             await AsyncStorage.setItem(historyKey, String(startedAt));
           }
-          // Resume the workout-detail history where the last run stopped.
-          const detailKey = `${cursorKey}:workout-details-v1`;
+          // Fill in pulse, distance and GPS for older workouts that the server still lacks.
           const detailTypes = WORKOUT_DETAIL_TYPES.filter(type => connection.consentedTypes.includes(type));
-          const detailState = await AsyncStorage.getItem(detailKey).catch(() => null);
-          if (detailTypes.length && detailState !== 'done') {
-            const oldest = startedAt - HISTORY_DAYS * DAY_MS;
-            let to = detailState && Number(detailState) > 0 ? Number(detailState) : startedAt;
-            while (to > oldest && Date.now() - startedAt < DETAIL_BUDGET_MS) {
-              const from = Math.max(oldest, to - DETAIL_STEP_DAYS * DAY_MS);
-              await importWorkoutDetails(request, detailTypes, new Date(from), new Date(to), { signal, accountId: userId });
+          if (detailTypes.length && Date.now() - startedAt < DETAIL_BUDGET_MS) {
+            const attemptedKey = `${cursorKey}:workout-details-attempted-v2`;
+            const attempted = new Set<string>(JSON.parse(await AsyncStorage.getItem(attemptedKey).catch(() => null) ?? '[]') as string[]);
+            const detailResponse = await request(`/api/mobile/health/workout-details?provider=${provider}`, { cache: 'no-store' });
+            const { workouts = [] } = detailResponse.ok ? await detailResponse.json() as { workouts?: WorkoutDetailRequest[] } : {};
+            // A workout without any watch pulse or GPS is asked for once per scope, not on every sync.
+            const open = workouts.filter(workout => !attempted.has(`${workout.recordId}:${workout.heartRate ? 'hr' : ''}${workout.route ? 'route' : ''}`));
+            for (let index = 0; index < open.length && Date.now() - startedAt < DETAIL_BUDGET_MS; index += DETAIL_GROUP) {
+              const group = open.slice(index, index + DETAIL_GROUP);
+              await importWorkoutDetails(request, detailTypes, group, { signal, accountId: userId });
               if (signal.aborted) return;
-              to = from;
-              await AsyncStorage.setItem(detailKey, to > oldest ? String(to) : 'done');
+              for (const workout of group) attempted.add(`${workout.recordId}:${workout.heartRate ? 'hr' : ''}${workout.route ? 'route' : ''}`);
+              await AsyncStorage.setItem(attemptedKey, JSON.stringify([...attempted].slice(-2000))).catch(() => undefined);
             }
           }
           if (!signal.aborted) DeviceEventEmitter.emit(HEALTH_SYNC_COMPLETED, userId);
