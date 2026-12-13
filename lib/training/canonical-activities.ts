@@ -41,7 +41,7 @@ export async function loadHealthActivities(userId: string, from: Date, to: Date)
     where: { userId, startAt: { gte: from, lt: to }, durationSeconds: { gte: 60 }, healthRecord: { provider: { in: connections.map(item => item.provider) } } },
     select: {
       healthRecordId: true, sportType: true, startAt: true, durationSeconds: true, distanceMeters: true, averageHeartrate: true,
-      maxHeartrate: true, heartRateSamples: true, driftPercent: true, healthRecord: { select: { provider: true, value: true, endAt: true } },
+      maxHeartrate: true, heartRateSamples: true, driftPercent: true, elevationGain: true, healthRecord: { select: { provider: true, value: true, endAt: true } },
     },
     orderBy: { startAt: 'desc' }, take: 1000,
   });
@@ -71,7 +71,7 @@ export async function loadHealthActivities(userId: string, from: Date, to: Date)
       manualDistance: row?.manualDistance ?? null,
       movingTime: detail.durationSeconds,
       elapsedTime: end ? Math.max(detail.durationSeconds, Math.round((end.getTime() - detail.startAt.getTime()) / 1000)) : detail.durationSeconds,
-      totalElevationGain: typeof value.totalElevationGain === 'number' ? value.totalElevationGain : 0,
+      totalElevationGain: detail.elevationGain ?? 0,
       sportType: detail.sportType,
       startDate: detail.startAt,
       startDateLocal: detail.startAt,

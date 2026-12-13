@@ -165,7 +165,7 @@ const nearestByTime = (points: ActivityStreamPoint[], time: number) => {
 async function withHealthValues(activity: Activity, base: ActivityDetailData | null): Promise<ActivityDetailData> {
   const health = activity.healthRecordId ? await db.workoutHealthDetail.findUnique({
     where: { healthRecordId: activity.healthRecordId },
-    select: { series: true, splits: true, healthRecord: { select: { provider: true, sourceName: true, value: true } } },
+    select: { series: true, splits: true, polyline: true, elevationGain: true, healthRecord: { select: { provider: true, sourceName: true, value: true } } },
   }) : null;
   const stravaStreams = base?.streams ?? [];
   const values = {
@@ -192,13 +192,14 @@ async function withHealthValues(activity: Activity, base: ActivityDetailData | n
         time, distance,
         heartrate: series.hr?.[index] ?? undefined,
         speed: speed > 0 ? speed : undefined,
-        altitude: nearestByTime(stravaStreams, time)?.altitude,
+        altitude: series.altitude?.[index] ?? nearestByTime(stravaStreams, time)?.altitude,
       });
     }
   } else {
     // No distance in Health (e.g. rowing or strength): keep Strava's curve, but with the Health pulse.
     streams = stravaStreams.map(point => ({ ...point, heartrate: series.hr?.[Math.min(length - 1, Math.floor(point.time / series.step))] ?? undefined }));
   }
+  const altitudes = (series.altitude ?? []).filter((value): value is number => value !== null);
   const stravaSplits = base?.splitsMetric ?? [];
   const splits = (health.splits as unknown as WorkoutSplit[]).map((split, index) => ({
     split: split.km, distance: split.distance, elapsed_time: split.seconds, moving_time: split.seconds,
@@ -213,6 +214,11 @@ async function withHealthValues(activity: Activity, base: ActivityDetailData | n
   return {
     ...(base ?? { cachedAt: new Date().toISOString(), bestEfforts: [], segmentEfforts: [], summaryPolyline: activity.summaryPolyline, detailedPolyline: null }),
     ...values,
+    // A Health-only session draws its own GPS track; a Strava twin keeps Strava's detailed map.
+    detailedPolyline: base?.detailedPolyline ?? health.polyline,
+    elevHigh: base?.elevHigh ?? (altitudes.length ? Math.max(...altitudes) : null),
+    elevLow: base?.elevLow ?? (altitudes.length ? Math.min(...altitudes) : null),
+    summaryPolyline: activity.summaryPolyline ?? health.polyline,
     calories: typeof energy === 'number' ? Math.round(energy) : base?.calories ?? null,
     deviceName: health.healthRecord.sourceName ?? base?.deviceName ?? null,
     sourceName: health.healthRecord.provider === 'APPLE_HEALTH' ? 'Apple Health' : 'Health Connect',

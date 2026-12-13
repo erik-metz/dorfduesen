@@ -95,5 +95,33 @@ test('Strava sync keeps Health values and the own title of a linked activity', a
   assert.equal(update.stravaValues.distance, 10050);
   assert.equal(update.stravaValues.averageHeartrate, 158);
   assert.equal(update.stravaValues.title, 'Morning Run');
-  assert.equal(update.totalElevationGain, 40);
+  assert.equal(update.totalElevationGain, undefined);
+  assert.equal(update.stravaValues.totalElevationGain, 40);
+});
+
+test('App route encoding round-trips into distance, altitude and climb on the server', () => {
+  const { encodeRoute } = loadTs('apps/mobile/src/health/route.ts');
+  const { healthRoute } = loadTs('lib/health/workout-analysis.ts');
+  // 30 minutes north along a meridian at ~2.8 m/s, climbing 30 m and descending again.
+  const points = Array.from({ length: 1801 }, (_, second) => ({
+    latitude: 49 + (second * 2.8) / 111195, longitude: 8.4, altitude: 100 + 30 * Math.sin(Math.PI * second / 1800),
+    time: start.getTime() + second * 1000, accuracy: 5,
+  }));
+  const encoded = encodeRoute(points);
+  assert.ok(JSON.stringify(encoded).length < 20000, 'fits one Health record');
+  const workout = { ...run(1800, null), recordId: 'w1', value: { activityType: 37, duration: 1800 } };
+  const route = { id: 'r', provider: 'APPLE_HEALTH', recordId: 'w1:route', recordType: 'workout_route', startAt: start, endAt: at(1800), sourceName: 'Watch', sourceId: 'watch', value: { workoutRecordId: 'w1', ...encoded } };
+  assert.equal(healthRoute(route).points.length, encoded.times.length);
+  const result = analyzeWorkout(workout, [route]);
+  assert.ok(Math.abs(result.distanceMeters - 5040) < 60, `distance ${result.distanceMeters}`);
+  assert.ok(Math.abs(result.elevationGain - 30) < 3, `climb ${result.elevationGain}`);
+  assert.equal(result.splits.length, 5);
+  assert.ok(result.series.altitude.filter(value => value !== null).length > 100);
+  assert.equal(result.polyline, encoded.polyline);
+});
+
+test('The device elevation total wins over the route estimate', () => {
+  const workout = { ...run(1800, 5000), value: { activityType: 37, duration: 1800, totalDistance: { unit: 'm', quantity: 5000 }, totalElevationGain: 42.5 } };
+  assert.equal(analyzeWorkout(workout, []).elevationGain, 42.5);
+  assert.equal(analyzeWorkout(run(1800, 5000), []).elevationGain, null);
 });

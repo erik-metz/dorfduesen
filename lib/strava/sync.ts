@@ -102,6 +102,7 @@ export async function syncUserActivities(userId: string, perPage = 100, options:
       const stravaMetrics = {
         distance: act.distance, movingTime: act.moving_time, elapsedTime: act.elapsed_time,
         averageSpeed: act.average_speed ?? null, averageHeartrate: act.average_heartrate ?? null, maxHeartrate: act.max_heartrate ?? null,
+        totalElevationGain: act.total_elevation_gain,
       };
       const record = await db.activity.upsert({
         where: { stravaId },
@@ -110,7 +111,6 @@ export async function syncUserActivities(userId: string, perPage = 100, options:
           ...(linked?.healthRecordId ? {} : stravaMetrics),
           ...(linked ? { stravaValues: { ...(linked.healthRecordId ? stravaMetrics : {}), title: act.name } } : {}),
           extractedDistance,
-          totalElevationGain: act.total_elevation_gain,
           sportType: sportType,
           startDate: new Date(act.start_date),
           startDateLocal: new Date(act.start_date_local),

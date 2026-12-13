@@ -12,7 +12,7 @@ const labels: Record<string, string> = {
   body_mass: 'Gewicht', body_fat_percentage: 'Körperfett', lean_body_mass: 'Fettfreie Masse',
   height: 'Größe', body_water_mass: 'Körperwasser', bone_mass: 'Knochenmasse', vo2_max: 'VO₂max',
   blood_glucose: 'Blutzucker', sleep: 'Schlaf', mindful_session: 'Achtsamkeit', nutrition: 'Ernährung',
-  hydration: 'Flüssigkeit', menstrual_flow: 'Menstruation',
+  hydration: 'Flüssigkeit', menstrual_flow: 'Menstruation', workout_route: 'Trainingsroute',
 };
 
 type Cursor = { before: string; beforeId: string };

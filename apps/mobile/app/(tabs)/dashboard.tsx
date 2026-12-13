@@ -94,6 +94,7 @@ export default function DashboardScreen() {
   const [goalType, setGoalType] = useState('GENERAL_FITNESS');
   const arenaPrefetched = useRef(false);
   const [distanceEdit, setDistanceEdit] = useState<{ activity: Activity; value: string; saving: boolean; error: string | null } | null>(null);
+  const [nameEdit, setNameEdit] = useState<{ activity: Activity; value: string; saving: boolean; error: string | null } | null>(null);
   dataRef.current = data;
 
   useEffect(() => {
@@ -256,6 +257,22 @@ export default function DashboardScreen() {
     }
   }
 
+  async function saveName(reset = false) {
+    if (!nameEdit || nameEdit.saving) return;
+    const { stravaId } = nameEdit.activity;
+    setNameEdit({ ...nameEdit, saving: true, error: null });
+    try {
+      const result = await responseJson<{ name: string }>(await apiFetch(`/api/strava/activities/${encodeURIComponent(stravaId)}/name`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: reset ? '' : nameEdit.value }),
+      }));
+      setData(current => current ? { ...current, activities: current.activities.map(item => item.stravaId === stravaId ? { ...item, name: result.name } : item) } : current);
+      setActivityDetail(current => current[stravaId] ? { ...current, [stravaId]: { ...current[stravaId], name: result.name } } : current);
+      setNameEdit(null);
+    } catch (saveError) {
+      setNameEdit(current => current ? { ...current, saving: false, error: saveError instanceof Error ? saveError.message : 'Titel konnte nicht gespeichert werden.' } : current);
+    }
+  }
+
   async function addMetric() {
     setSectionLoading(true); setActionMessage(null);
     try {
@@ -415,6 +432,7 @@ export default function DashboardScreen() {
               {!isReadOnly && (activity.distanceEditable || activity.manualDistance !== null) ? <Pressable accessibilityRole="button" accessibilityLabel={`${activity.distanceEditable ? 'Distanz eintragen' : 'Alte Korrektur entfernen'} für ${activity.name}`} hitSlop={8} onPress={() => openDistanceEdit(activity)}><Text style={styles.actionLink}>{activity.distanceEditable ? '✎ Distanz eintragen' : 'Korrektur entfernen'}</Text></Pressable> : null}
             </View> : null}
             {activity.averageHeartrate ? <Text style={styles.small}>Ø Puls {Math.round(activity.averageHeartrate)} bpm</Text> : null}
+            {!isReadOnly && expandedActivity === activity.stravaId ? <Pressable accessibilityRole="button" accessibilityLabel={`Eigenen Titel für ${activity.name} vergeben`} hitSlop={8} onPress={() => setNameEdit({ activity, value: activity.name, saving: false, error: null })}><Text style={styles.actionLink}>✎ Eigener Titel</Text></Pressable> : null}
             {!isReadOnly && revier[activity.stravaId] ? <Text style={styles.tiny}>▲ {formatArea(revier[activity.stravaId])} Revier</Text> : null}
             {expandedActivity === activity.stravaId ? <View style={styles.detailBlock}>
               {activityDetail[activity.stravaId] ? <ActivityDetail detail={activityDetail[activity.stravaId]} /> : <ActivityIndicator color="#fc7a3d" />}
@@ -435,6 +453,19 @@ export default function DashboardScreen() {
         </View> : null}
       </> : null}
     </ScrollView>
+    <Modal transparent visible={Boolean(nameEdit)} animationType="fade" onRequestClose={() => setNameEdit(null)}>
+      <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.trophyModal}>
+          <Text style={styles.cardTitle}>Eigener Titel</Text>
+          <Text style={styles.small}>Deinen eigenen Titel darf auch der Coach lesen. Leer gespeichert kommt der ursprüngliche Titel zurück.</Text>
+          <TextInput style={[styles.input, { flex: 0, fontSize: 16 }]} value={nameEdit?.value ?? ''} onChangeText={value => setNameEdit(current => current ? { ...current, value, error: null } : current)} placeholder="z. B. No rain no gain" placeholderTextColor="#71717a" maxLength={120} autoFocus editable={!nameEdit?.saving} onSubmitEditing={() => void saveName()} />
+          <Pressable style={styles.primaryButton} onPress={() => void saveName()} disabled={nameEdit?.saving}><Text style={styles.primaryButtonText}>{nameEdit?.saving ? 'Speichert …' : 'Speichern'}</Text></Pressable>
+          {nameEdit?.error ? <Text style={styles.errorText}>{nameEdit.error}</Text> : null}
+          <Pressable style={styles.secondaryButton} onPress={() => void saveName(true)} disabled={nameEdit?.saving}><Text style={styles.secondaryButtonText}>Ursprünglichen Titel verwenden</Text></Pressable>
+          <Pressable style={styles.secondaryButton} onPress={() => setNameEdit(null)} disabled={nameEdit?.saving}><Text style={styles.secondaryButtonText}>Abbrechen</Text></Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
     <Modal transparent visible={Boolean(distanceEdit)} animationType="fade" onRequestClose={() => setDistanceEdit(null)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.trophyModal}>

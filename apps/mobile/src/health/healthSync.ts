@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter, Platform } from 'react-native';
+import { encodeRoute, type RoutePoint } from './route';
 export const HEALTH_SYNC_COMPLETED = 'dorfduesen:health-sync-completed';
 export const HEALTH_CONNECTION_CHANGED = 'dorfduesen:health-connection-changed';
 
@@ -49,7 +50,8 @@ export type HealthRecordType =
   | 'active_energy' | 'basal_energy' | 'total_energy' | 'exercise_time' | 'stand_time' | 'heart_rate' | 'resting_heart_rate'
   | 'walking_heart_rate_average' | 'heart_rate_variability' | 'oxygen_saturation' | 'respiratory_rate' | 'body_temperature'
   | 'blood_pressure' | 'body_mass' | 'body_fat_percentage' | 'lean_body_mass' | 'height' | 'body_water_mass'
-  | 'bone_mass' | 'vo2_max' | 'blood_glucose' | 'sleep' | 'mindful_session' | 'nutrition' | 'hydration' | 'menstrual_flow';
+  | 'bone_mass' | 'vo2_max' | 'blood_glucose' | 'sleep' | 'mindful_session' | 'nutrition' | 'hydration' | 'menstrual_flow'
+  | 'workout_route';
 
 export type HealthImportRecord = {
   recordId: string;
@@ -67,8 +69,11 @@ export const DEFAULT_HEALTH_TYPES: HealthRecordType[] = [
   'workout', 'step_count', 'distance', 'walking_running_distance', 'cycling_distance', 'swimming_distance',
   'active_energy', 'exercise_time', 'heart_rate', 'resting_heart_rate', 'walking_heart_rate_average',
   'heart_rate_variability', 'oxygen_saturation', 'respiratory_rate', 'body_mass', 'body_fat_percentage',
-  'lean_body_mass', 'vo2_max', 'sleep',
+  'lean_body_mass', 'vo2_max', 'sleep', 'workout_route',
 ];
+
+/** Samples that describe a workout itself; imported for the workout windows of a whole year once. */
+export const WORKOUT_DETAIL_TYPES: HealthRecordType[] = ['heart_rate', 'distance', 'walking_running_distance', 'cycling_distance', 'swimming_distance', 'workout_route'];
 
 const iosQuantityTypes: Array<[string, HealthRecordType]> = [
   ['HKQuantityTypeIdentifierStepCount', 'step_count'],
@@ -127,13 +132,65 @@ function idOf(value: unknown, fallback: string) {
   return typeof value === 'string' && value ? value : fallback;
 }
 
+function routeRecord(workoutRecordId: string, startAt: string, endAt: string | null, points: RoutePoint[], sourceName: string | null, sourceId: string | null): HealthImportRecord | null {
+  const route = encodeRoute(points);
+  if (!route) return null;
+  return { recordId: `${workoutRecordId}:route`, recordType: 'workout_route', startAt, endAt, value: { workoutRecordId, ...route }, sourceName, sourceId };
+}
+
+function metersOf(quantity: unknown): number | null {
+  if (!quantity || typeof quantity !== 'object') return null;
+  const { unit, quantity: amount } = quantity as { unit?: unknown; quantity?: unknown };
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return null;
+  const text = typeof unit === 'string' ? unit.toLowerCase() : 'm';
+  if (text === 'cm') return amount / 100;
+  if (text === 'ft') return amount * 0.3048;
+  if (text === 'km') return amount * 1000;
+  return amount;
+}
+
+type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
+type WorkoutProxy = Awaited<ReturnType<HealthKitModule['queryWorkoutSamples']>>[number];
+
+async function healthKitWorkoutRecords(workout: WorkoutProxy, withRoute: boolean): Promise<HealthImportRecord[]> {
+  const item = workout.toJSON();
+  const metadata = (item.metadata ?? {}) as Record<string, unknown>;
+  const elevation = metersOf(metadata.HKElevationAscended);
+  const sourceName = item.sourceRevision?.source?.name ?? null;
+  const sourceId = item.sourceRevision?.source?.bundleIdentifier ?? null;
+  const records: HealthImportRecord[] = [{
+    recordId: item.uuid, recordType: 'workout', startAt: item.startDate.toISOString(), endAt: item.endDate.toISOString(),
+    value: {
+      activityType: item.workoutActivityType, duration: item.duration, totalEnergyBurned: item.totalEnergyBurned, totalDistance: item.totalDistance,
+      ...(elevation !== null ? { totalElevationGain: Math.round(elevation * 10) / 10 } : {}),
+      ...(typeof metadata.HKIndoorWorkout === 'boolean' ? { indoor: metadata.HKIndoorWorkout } : {}),
+    },
+    sourceName, sourceId,
+  }];
+  if (withRoute) {
+    try {
+      const routes = await workout.getWorkoutRoutes();
+      const points = routes.flatMap(route => route.locations.map(location => ({
+        latitude: location.latitude, longitude: location.longitude, altitude: location.altitude,
+        time: new Date(location.date).getTime(), accuracy: location.horizontalAccuracy,
+      })));
+      const route = routeRecord(item.uuid, item.startDate.toISOString(), item.endDate.toISOString(), points, sourceName, sourceId);
+      if (route) records.push(route);
+    } catch {
+      // No route permission or no GPS for this workout.
+    }
+  }
+  return records;
+}
+
 async function readHealthKit(types: HealthRecordType[], since: Date, requestPermissions: boolean, signal?: AbortSignal, authorizeOnly = false): Promise<{ records: HealthImportRecord[]; supportedTypes: HealthRecordType[] }> {
   const hk = await import('@kingstinct/react-native-healthkit');
   if (!await hk.isHealthDataAvailable()) throw new Error('Apple Health ist auf diesem Gerät nicht verfügbar.');
   const quantityTypes = iosQuantityTypes.filter(([, type]) => types.includes(type));
   const categoryTypes = iosCategoryTypes.filter(([, type]) => types.includes(type));
-  const supportedTypes = [...new Set([...quantityTypes.map(([, type]) => type), ...categoryTypes.map(([, type]) => type), ...(types.includes('workout') ? ['workout' as const] : [])])];
-  const requested = [...new Set([...quantityTypes.map(([id]) => id), ...categoryTypes.map(([id]) => id), ...(types.includes('workout') ? ['HKWorkoutTypeIdentifier'] : [])])];
+  const withRoute = types.includes('workout_route');
+  const supportedTypes = [...new Set([...quantityTypes.map(([, type]) => type), ...categoryTypes.map(([, type]) => type), ...(types.includes('workout') ? ['workout' as const] : []), ...(withRoute ? ['workout_route' as const] : [])])];
+  const requested = [...new Set([...quantityTypes.map(([id]) => id), ...categoryTypes.map(([id]) => id), ...(types.includes('workout') ? ['HKWorkoutTypeIdentifier'] : []), ...(withRoute ? ['HKWorkoutRouteTypeIdentifier'] : [])])];
   checkAborted(signal);
   if (requestPermissions && !await hk.requestAuthorization({ toRead: requested as never[] })) {
     throw new HealthReadPermissionError('Die Anfrage für Apple Health wurde nicht abgeschlossen.');
@@ -163,8 +220,8 @@ async function readHealthKit(types: HealthRecordType[], since: Date, requestPerm
     checkAborted(signal);
     const workouts = await hk.queryWorkoutSamples({ limit: 0, ascending: false, filter: { date: { startDate: since } } });
     for (const workout of workouts) {
-      const item = workout.toJSON();
-      records.push({ recordId: item.uuid, recordType: 'workout', startAt: item.startDate.toISOString(), endAt: item.endDate.toISOString(), value: { activityType: item.workoutActivityType, duration: item.duration, totalEnergyBurned: item.totalEnergyBurned, totalDistance: item.totalDistance }, sourceName: item.sourceRevision?.source?.name ?? null, sourceId: item.sourceRevision?.source?.bundleIdentifier ?? null });
+      checkAborted(signal);
+      records.push(...await healthKitWorkoutRecords(workout, withRoute));
       workout.dispose();
     }
   }
@@ -182,7 +239,8 @@ async function readHealthConnect(types: HealthRecordType[], since: Date, request
   const grantedTypes = new Set(granted.filter((permission) => permission.accessType === 'read').map((permission) => permission.recordType));
   const grantedMappings = mappings.filter(([recordType]) => grantedTypes.has(recordType as never));
   if (!grantedMappings.length) throw new HealthReadPermissionError('Health Connect hat keinen der ausgewählten Datentypen freigegeben. Prüfe den Zugriff in den Health-Connect-Einstellungen.');
-  const supportedTypes = [...new Set(grantedMappings.map(([, type]) => type))];
+  const withRoute = types.includes('workout_route') && grantedMappings.some(([, type]) => type === 'workout');
+  const supportedTypes = [...new Set([...grantedMappings.map(([, type]) => type), ...(withRoute ? ['workout_route' as const] : [])])];
   if (authorizeOnly) return { records: [], supportedTypes };
   // Health Connect limits historical reads to the most recent 30 days unless
   // the user separately grants history access.
@@ -200,9 +258,21 @@ async function readHealthConnect(types: HealthRecordType[], since: Date, request
         const startAt = typeof item.startTime === 'string' ? item.startTime : typeof item.time === 'string' ? item.time : null;
         if (!startAt) continue;
         const endAt = typeof item.endTime === 'string' ? item.endTime : null;
-        const { metadata: _metadata, exerciseRoute: _route, ...value } = item;
+        const { metadata: _metadata, exerciseRoute: route, ...value } = item;
+        const recordId = idOf(metadata.id, `${nativeType}:${startAt}:${JSON.stringify(value).slice(0, 80)}`);
+        const routePoints = withRoute && route && typeof route === 'object' && Array.isArray((route as { route?: unknown }).route)
+          ? ((route as { route: Array<Record<string, unknown>> }).route).map(location => ({
+            latitude: Number(location.latitude), longitude: Number(location.longitude),
+            altitude: typeof (location.altitude as { inMeters?: unknown } | undefined)?.inMeters === 'number' ? (location.altitude as { inMeters: number }).inMeters : null,
+            time: typeof location.time === 'string' ? new Date(location.time).getTime() : NaN,
+            accuracy: typeof (location.horizontalAccuracy as { inMeters?: unknown } | undefined)?.inMeters === 'number' ? (location.horizontalAccuracy as { inMeters: number }).inMeters : null,
+          })) : [];
+        const routeEntry = recordType === 'workout' && routePoints.length >= 2
+          ? routeRecord(recordId, startAt, endAt, routePoints, typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null, typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null)
+          : null;
+        if (routeEntry) records.push(routeEntry);
         records.push({
-          recordId: idOf(metadata.id, `${nativeType}:${startAt}:${JSON.stringify(value).slice(0, 80)}`),
+          recordId,
           recordType,
           startAt,
           endAt,
@@ -250,8 +320,18 @@ export async function importHealthData(
   if (options.saveConsent !== false) await saveHealthConsent(apiFetch, provider, supportedTypes, options.accountId);
   if (!records.length && !options.completeEmpty) return { provider, saved: 0 };
 
+  const saved = await uploadHealthRecords(apiFetch, provider, records, { accountId: options.accountId, signal: options.signal });
+  return { provider, saved };
+}
+
+async function uploadHealthRecords(
+  apiFetch: (path: string, init?: RequestInit) => Promise<Response>,
+  provider: NonNullable<typeof deviceHealthProvider>,
+  records: HealthImportRecord[],
+  options: { accountId?: string; signal?: AbortSignal },
+) {
   let saved = 0;
-  const batchSize = 250;
+  const batchSize = 400;
   for (let offset = 0; offset < Math.max(records.length, 1);) {
     checkAborted(options.signal);
     const batch: HealthImportRecord[] = [];
@@ -277,5 +357,87 @@ export async function importHealthData(
     const payload = await response.json() as { saved?: number };
     saved += payload.saved ?? 0;
   }
-  return { provider, saved };
+  return saved;
+}
+
+const DISTANCE_QUANTITY: Partial<Record<HealthRecordType, string>> = {
+  walking_running_distance: 'HKQuantityTypeIdentifierDistanceWalkingRunning',
+  cycling_distance: 'HKQuantityTypeIdentifierDistanceCycling',
+  swimming_distance: 'HKQuantityTypeIdentifierDistanceSwimming',
+};
+
+/**
+ * Heart rate, distance and GPS of workouts between `from` and `to`, read only inside each
+ * workout's time window so a year of history does not pull every everyday pulse reading.
+ * Record ids are the OS sample ids, so samples already imported by the regular sync are not duplicated.
+ */
+export async function importWorkoutDetails(
+  apiFetch: (path: string, init?: RequestInit) => Promise<Response>,
+  types: HealthRecordType[],
+  from: Date,
+  to: Date,
+  options: { signal?: AbortSignal; accountId?: string } = {},
+) {
+  const records: HealthImportRecord[] = [];
+  let provider: NonNullable<typeof deviceHealthProvider>;
+  if (Platform.OS === 'ios') {
+    provider = 'APPLE_HEALTH';
+    const hk = await import('@kingstinct/react-native-healthkit');
+    const workouts = await hk.queryWorkoutSamples({ limit: 0, ascending: false, filter: { date: { startDate: from, endDate: to } } });
+    for (const workout of workouts) {
+      checkAborted(options.signal);
+      const windowFilter = { date: { startDate: new Date(workout.startDate.getTime() - 60_000), endDate: new Date(workout.endDate.getTime() + 60_000) } };
+      const quantityTypes: Array<[string, HealthRecordType]> = [
+        ...(types.includes('heart_rate') ? [['HKQuantityTypeIdentifierHeartRate', 'heart_rate'] as [string, HealthRecordType]] : []),
+        ...Object.entries(DISTANCE_QUANTITY).filter(([type]) => types.includes(type as HealthRecordType)).map(([type, identifier]) => [identifier!, type as HealthRecordType] as [string, HealthRecordType]),
+      ];
+      for (const [identifier, recordType] of quantityTypes) {
+        const samples = await hk.queryQuantitySamples(identifier as never, { limit: 0, ascending: true, filter: windowFilter });
+        for (const sample of samples) records.push({
+          recordId: sample.uuid, recordType, startAt: sample.startDate.toISOString(), endAt: sample.endDate.toISOString(),
+          value: { quantity: sample.quantity, unit: sample.unit, identifier },
+          sourceName: sample.sourceRevision?.source?.name ?? null, sourceId: sample.sourceRevision?.source?.bundleIdentifier ?? null,
+        });
+      }
+      if (types.includes('workout_route')) records.push(...(await healthKitWorkoutRecords(workout, true)).filter(record => record.recordType === 'workout_route'));
+      workout.dispose();
+    }
+  } else if (Platform.OS === 'android') {
+    provider = 'HEALTH_CONNECT';
+    const hc = await import('react-native-health-connect');
+    if (!await hc.initialize()) throw new Error('Health Connect ist auf diesem Gerät nicht verfügbar.');
+    // Health Connect only allows the last 30 days without the separate history permission.
+    const earliest = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const start = from < earliest ? earliest : from;
+    if (start < to) {
+      const sessions = await hc.readRecords('ExerciseSession', { timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: to.toISOString() } });
+      for (const session of sessions.records as unknown as Array<Record<string, unknown>>) {
+        checkAborted(options.signal);
+        if (typeof session.startTime !== 'string' || typeof session.endTime !== 'string') continue;
+        const timeRangeFilter = { operator: 'between' as const, startTime: new Date(new Date(session.startTime).getTime() - 60_000).toISOString(), endTime: new Date(new Date(session.endTime).getTime() + 60_000).toISOString() };
+        for (const [nativeType, recordType] of [['HeartRate', 'heart_rate'], ['Distance', 'distance']] as const) {
+          if (!types.includes(recordType)) continue;
+          const result = await hc.readRecords(nativeType, { timeRangeFilter });
+          for (const item of result.records as unknown as Array<Record<string, unknown>>) {
+            const metadata = (item.metadata && typeof item.metadata === 'object' ? item.metadata : {}) as Record<string, unknown>;
+            const startAt = typeof item.startTime === 'string' ? item.startTime : null;
+            if (!startAt) continue;
+            const { metadata: _metadata, ...value } = item;
+            records.push({
+              recordId: idOf(metadata.id, `${nativeType}:${startAt}:${JSON.stringify(value).slice(0, 80)}`), recordType, startAt,
+              endAt: typeof item.endTime === 'string' ? item.endTime : null, value,
+              sourceName: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
+              sourceId: typeof metadata.dataOrigin === 'string' ? metadata.dataOrigin : null,
+              recordedAt: typeof metadata.lastModifiedTime === 'string' ? metadata.lastModifiedTime : null,
+            });
+          }
+        }
+      }
+    }
+  } else {
+    throw new Error('Gesundheitsdaten werden nur in den nativen iOS- und Android-Apps unterstützt.');
+  }
+  checkAborted(options.signal);
+  if (!records.length) return { provider, saved: 0 };
+  return { provider, saved: await uploadHealthRecords(apiFetch, provider, records, options) };
 }

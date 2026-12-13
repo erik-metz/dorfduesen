@@ -381,7 +381,9 @@ model WorkoutHealthDetail {
   maxHeartrate     Float?
   heartRateSamples Int      @default(0)
   driftPercent     Float?   // Pace:HR decoupling (or HR rise without distance), second vs first half
-  series           Json     // { step, hr: (number|null)[], distance: (number|null)[] }
+  elevationGain    Float?   // Meters, from the device total or the Health route altitude
+  polyline         String?  // Encoded Health GPS track (1e-5), when the workout has a route
+  series           Json     // { step, hr, distance, altitude: (number|null)[] }
   splits           Json     // [{ km, seconds, distance, averageHeartrate }]
   computedAt       DateTime @default(now())
 

@@ -2,6 +2,7 @@ import { isTerritoryBudgetError, TERRITORY_REPLAY_BUDGET_MS, TERRITORY_RETRY_SEC
 import { formatArea, type TerritoryData } from './types';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { healthRoute } from '@/lib/health/workout-analysis';
 import { db } from '@/lib/db';
 import { getValidStravaToken } from '@/lib/strava/tokens';
 import { RetryAfterError } from 'inngest';
@@ -135,6 +136,17 @@ async function stravaResource(stravaId: string, token: string, suffix = '') {
   return res.json();
 }
 
+async function healthRouteFor(workoutId: string) {
+  const workout = await db.mobileHealthRecord.findUnique({ where: { id: workoutId }, select: { userId: true, provider: true, recordId: true, value: true } });
+  const value = workout?.value && typeof workout.value === 'object' && !Array.isArray(workout.value) ? workout.value as Record<string, unknown> : {};
+  if (!workout || value.indoor === true) return null;
+  const record = await db.mobileHealthRecord.findUnique({
+    where: { userId_provider_recordId: { userId: workout.userId, provider: workout.provider, recordId: `${workout.recordId}:route` } },
+    select: { value: true, startAt: true },
+  });
+  return record ? healthRoute(record) : null;
+}
+
 export async function evaluateActivity(activityId: string) {
   const activity = await db.activity.findUnique({ where: { id: activityId } });
   if (!activity) return;
@@ -147,7 +159,18 @@ export async function evaluateActivity(activityId: string) {
   let endedAt = new Date(activity.startDate.getTime() + trackValues(activity).elapsedTime * 1000);
   if (!['Run', 'TrailRun'].includes(activity.sportType)) reason = 'SPORT';
   else if (activity.startDate < season.start || endedAt >= season.end || endedAt > new Date()) reason = 'OLD';
-  else if (activity.stravaId.startsWith('health:')) reason = 'NO_GPS';
+  else if (activity.stravaId.startsWith('health:')) {
+    // Health-only run: judge the GPS track recorded by the watch or phone.
+    const route = activity.healthRecordId ? await healthRouteFor(activity.healthRecordId) : null;
+    if (!route) reason = 'NO_GPS';
+    else {
+      const times = route.times.map(time => Math.round((time - route.times[0]) / 1000));
+      const result = evaluateLoop(route.points, times, activity.distance);
+      if (times.at(-1)! > activity.elapsedTime + 30) { result.geometry = null; result.reason = 'INVALID'; }
+      reason = result.reason;
+      geometry = result.geometry;
+    }
+  }
   else {
     const token = await getValidStravaToken(activity.userId);
     const detail = await stravaResource(activity.stravaId, token);
@@ -258,8 +281,8 @@ export async function getTerritoryData(userId: string): Promise<TerritoryData> {
       const result = resultMap.get(a.id);
       const groupSize = result ? new Set(state.results.filter(r => r.groupId === result.groupId).map(r => r.claimId)).size : 1;
       return { id: a.id, stravaId: a.stravaId, name: a.name, startDate: a.startDate.toISOString(),
-        status: a.stravaId.startsWith('health:') ? 'REJECTED' : fresh ? evaluation.status : 'PENDING',
-        message: a.stravaId.startsWith('health:') ? reasons.NO_GPS : !fresh ? 'Gebietsprüfung ausstehend.' : evaluation.reason ? reasons[evaluation.reason as Reason] ?? 'Keine gültige Runde.' :
+        status: fresh ? evaluation.status : a.stravaId.startsWith('health:') && !a.summaryPolyline ? 'REJECTED' : 'PENDING',
+        message: a.stravaId.startsWith('health:') && !a.summaryPolyline && !fresh ? reasons.NO_GPS : !fresh ? 'Gebietsprüfung ausstehend.' : evaluation.reason ? reasons[evaluation.reason as Reason] ?? 'Keine gültige Runde.' :
           result && result.gainedM2 > 0 ? `${formatArea(result.gainedM2)} eingenommen${groupSize > 1 ? ` · Gruppenlauf mit ${groupSize} Läufern` : ''}` : 'Keine neue Fläche: Bestehende fremde Gebiete müssen vollständig umlaufen werden.',
         gainedM2: result?.gainedM2 ?? 0, groupSize };
     }),

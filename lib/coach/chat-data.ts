@@ -136,6 +136,7 @@ export async function readCoachData(userId: string, input: Record<string, unknow
           return {
             id: item.healthRecordId, name: item.name, sportType: item.sportType, startDate: item.startDate,
             distanceMeters: item.manualDistance ?? item.distance, movingTime: item.movingTime, averageSpeed: item.averageSpeed,
+            elevationGainMeters: item.totalElevationGain || null,
             averageHeartrate: item.averageHeartrate === null ? null : Math.round(item.averageHeartrate), maxHeartrate: item.maxHeartrate,
             heartRateSamples: item.heartRateSamples, driftPercent: item.driftPercent,
             minutesInZones: itemSeries?.hr ? zoneMinutes(itemSeries, heart.zones) : null,
@@ -155,7 +156,7 @@ export async function readCoachData(userId: string, input: Record<string, unknow
       const series = detail.series as unknown as WorkoutSeries;
       return { data: {
         id, name: match?.name, sportType: detail.sportType, startDate: detail.startAt, durationSeconds: detail.durationSeconds,
-        distanceMeters: detail.distanceMeters, averageHeartrate: detail.averageHeartrate, maxHeartrate: detail.maxHeartrate,
+        distanceMeters: detail.distanceMeters, elevationGainMeters: detail.elevationGain, averageHeartrate: detail.averageHeartrate, maxHeartrate: detail.maxHeartrate,
         heartRateSamples: detail.heartRateSamples, driftPercent: detail.driftPercent,
         minutesInZones: series.hr ? zoneMinutes(series, heart.zones) : null,
         heartRateZones: heart.zones.map(({ zone, minHr, maxHr }) => ({ zone, minHr, maxHr })),
@@ -167,13 +168,14 @@ export async function readCoachData(userId: string, input: Record<string, unknow
       } };
     }
     case 'health': {
-      const type = typeof recordType === 'string' && isHealthRecordType(recordType) ? recordType : undefined;
+      // GPS tracks never go to the model; workouts are covered by the activities datasets.
+      const type = typeof recordType === 'string' && isHealthRecordType(recordType) && recordType !== 'workout_route' ? recordType : undefined;
       const [daily, records, manual] = await Promise.all([
         readHealthSummary(userId, healthConnections, from, to, type),
         // Workouts and other single events have no meaningful daily value.
         type && SUMMARIZED_HEALTH_TYPES.includes(type) ? [] : db.mobileHealthRecord.findMany({
           where: {
-            userId, startAt: period, recordType: type ?? { notIn: SUMMARIZED_HEALTH_TYPES },
+            userId, startAt: period, recordType: type ?? { notIn: [...SUMMARIZED_HEALTH_TYPES, 'workout_route'] },
             OR: healthConnections.map(({ provider, consentedTypes }) => ({ provider, recordType: { in: consentedTypes } })),
           },
           select: { provider: true, recordType: true, startAt: true, endAt: true, value: true },

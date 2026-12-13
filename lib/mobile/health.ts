@@ -8,7 +8,7 @@ export const HEALTH_RECORD_TYPES = [
   'resting_heart_rate', 'walking_heart_rate_average', 'heart_rate_variability', 'oxygen_saturation',
   'respiratory_rate', 'body_temperature', 'blood_pressure', 'body_mass', 'body_fat_percentage',
   'lean_body_mass', 'height', 'body_water_mass', 'bone_mass', 'vo2_max', 'blood_glucose',
-  'sleep', 'mindful_session', 'nutrition', 'hydration', 'menstrual_flow',
+  'sleep', 'mindful_session', 'nutrition', 'hydration', 'menstrual_flow', 'workout_route',
 ] as const;
 export type HealthRecordType = (typeof HEALTH_RECORD_TYPES)[number];
 

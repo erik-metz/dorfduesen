@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { inngest } from '@/lib/inngest/client';
 import { buildHealthOverview } from './health-overview';
 import {
   analyzeWorkout, generatedWorkoutName, healthSportType, healthWorkoutDuration, workoutWindow,
@@ -12,9 +13,9 @@ const recordSelect = { id: true, provider: true, recordId: true, recordType: tru
 /** Strava's own values of a linked row; kept so the row can be restored and the Revier keeps judging Strava's track. */
 export type StravaValues = {
   distance: number; movingTime: number; elapsedTime: number; averageSpeed: number | null;
-  averageHeartrate: number | null; maxHeartrate: number | null;
+  averageHeartrate: number | null; maxHeartrate: number | null; totalElevationGain: number;
 };
-const STRAVA_VALUE_KEYS = ['distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'averageHeartrate', 'maxHeartrate'] as const;
+const STRAVA_VALUE_KEYS = ['distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'averageHeartrate', 'maxHeartrate', 'totalElevationGain'] as const;
 
 export function stravaValuesOf(activity: { stravaValues?: Prisma.JsonValue | null } & StravaValues): StravaValues {
   const stored = activity.stravaValues && typeof activity.stravaValues === 'object' && !Array.isArray(activity.stravaValues)
@@ -69,12 +70,13 @@ export async function refreshWorkoutDetails(userId: string, limit = 25) {
       sportType: analysis.sportType, startAt: analysis.startAt, durationSeconds: analysis.durationSeconds,
       distanceMeters: analysis.distanceMeters, averageHeartrate: analysis.averageHeartrate, maxHeartrate: analysis.maxHeartrate,
       heartRateSamples: analysis.heartRateSamples, driftPercent: analysis.driftPercent,
+      elevationGain: analysis.elevationGain, polyline: analysis.polyline,
       series: analysis.series as Prisma.InputJsonObject, splits: analysis.splits as Prisma.InputJsonArray, computedAt,
     } : {
       // Too short to analyze; stored so it is not picked up again on every sync.
       sportType: healthSportType(workout), startAt: workout.startAt, durationSeconds: Math.round(healthWorkoutDuration(workout) ?? 0),
       distanceMeters: null, averageHeartrate: null, maxHeartrate: null, heartRateSamples: 0, driftPercent: null,
-      series: { step: 15, hr: null, distance: null }, splits: [], computedAt,
+      elevationGain: null, polyline: null, series: { step: 15, hr: null, distance: null }, splits: [], computedAt,
     };
     await db.workoutHealthDetail.upsert({
       where: { healthRecordId: workout.id },
@@ -85,7 +87,7 @@ export async function refreshWorkoutDetails(userId: string, limit = 25) {
   return { refreshed: workouts.length, pending: stale.length === limit };
 }
 
-type Detail = { healthRecordId: string; sportType: string; startAt: Date; durationSeconds: number; distanceMeters: number | null; averageHeartrate: number | null; maxHeartrate: number | null };
+type Detail = { healthRecordId: string; sportType: string; startAt: Date; durationSeconds: number; distanceMeters: number | null; averageHeartrate: number | null; maxHeartrate: number | null; elevationGain: number | null; polyline: string | null };
 
 function healthValues(detail: Detail, workout: { startAt: Date; endAt: Date | null }) {
   const span = workout.endAt && workout.endAt > workout.startAt ? Math.round((workout.endAt.getTime() - workout.startAt.getTime()) / 1000) : detail.durationSeconds;
@@ -95,6 +97,7 @@ function healthValues(detail: Detail, workout: { startAt: Date; endAt: Date | nu
     elapsedTime: Math.max(detail.durationSeconds, span),
     averageHeartrate: detail.averageHeartrate,
     maxHeartrate: detail.maxHeartrate,
+    totalElevationGain: detail.elevationGain,
   };
 }
 
@@ -115,16 +118,16 @@ export async function reconcileHealthActivities(userId: string, options: { detai
     db.mobileHealthRecord.findMany({ where: { userId, recordType: 'workout' }, select: recordSelect, orderBy: { startAt: 'asc' } }),
     db.workoutHealthDetail.findMany({
       where: { userId },
-      select: { healthRecordId: true, sportType: true, startAt: true, durationSeconds: true, distanceMeters: true, averageHeartrate: true, maxHeartrate: true },
+      select: { healthRecordId: true, sportType: true, startAt: true, durationSeconds: true, distanceMeters: true, averageHeartrate: true, maxHeartrate: true, elevationGain: true, polyline: true },
     }),
     db.activity.findMany({
       where: { userId, NOT: { stravaId: { startsWith: HEALTH_ACTIVITY_PREFIX } } },
       select: {
         id: true, stravaId: true, name: true, sportType: true, startDate: true, distance: true, movingTime: true, elapsedTime: true,
-        averageSpeed: true, averageHeartrate: true, maxHeartrate: true, healthRecordId: true, stravaValues: true, source: true,
+        averageSpeed: true, averageHeartrate: true, maxHeartrate: true, totalElevationGain: true, healthRecordId: true, stravaValues: true, source: true,
       },
     }),
-    db.activity.findMany({ where: { userId, stravaId: { startsWith: prefix } }, select: { id: true, stravaId: true, name: true, customName: true, healthRecordId: true, distance: true, movingTime: true, elapsedTime: true, averageHeartrate: true, maxHeartrate: true, sportType: true } }),
+    db.activity.findMany({ where: { userId, stravaId: { startsWith: prefix } }, select: { id: true, stravaId: true, name: true, customName: true, healthRecordId: true, distance: true, movingTime: true, elapsedTime: true, averageHeartrate: true, maxHeartrate: true, sportType: true, totalElevationGain: true, summaryPolyline: true } }),
   ]);
   const detailById = new Map(details.map(detail => [detail.healthRecordId, detail]));
   // Match against Strava's own values, not the Health values already written into linked rows.
@@ -163,13 +166,15 @@ export async function reconcileHealthActivities(userId: string, options: { detai
       averageSpeed: distance > 0 ? distance / values.movingTime : null,
       averageHeartrate: values.averageHeartrate,
       maxHeartrate: values.maxHeartrate,
-      totalElevationGain: typeof value.totalElevationGain === 'number' ? value.totalElevationGain : 0,
+      totalElevationGain: values.totalElevationGain ?? 0,
+      summaryPolyline: detail.polyline,
     }];
   });
   const desiredIds = new Set(desiredHealthRows.map(row => row.stravaId));
   const existingIds = new Set(existingHealthRows.map(row => row.stravaId));
   const staleRows = existingHealthRows.filter(row => !desiredIds.has(row.stravaId));
   const newRuns: Array<{ id: string; startDate: Date }> = [];
+  const routeChanged: Array<{ id: string; startDate: Date }> = [];
 
   await db.$transaction(async tx => {
     // 1. Remove Health rows that are gone or now belong to a Strava twin; keep their plan matches.
@@ -207,6 +212,7 @@ export async function reconcileHealthActivities(userId: string, options: { detai
         // Strava fills a value only where Health has none, e.g. a workout written by another app without pulse.
         averageHeartrate: health?.averageHeartrate ?? strava.averageHeartrate,
         maxHeartrate: health?.maxHeartrate ?? strava.maxHeartrate,
+        totalElevationGain: health?.totalElevationGain ?? strava.totalElevationGain,
       };
       const unchanged = row.healthRecordId === workoutId && row.source === 'HEALTH' && row.stravaValues !== null
         && (Object.keys(next) as Array<keyof typeof next>).every(key => sameNumber(row[key], next[key]));
@@ -223,7 +229,8 @@ export async function reconcileHealthActivities(userId: string, options: { detai
       const existing = existingByStravaId.get(stravaId);
       if (existing && existing.healthRecordId === data.healthRecordId && existing.name === data.name && existing.sportType === data.sportType
         && sameNumber(existing.distance, data.distance) && existing.movingTime === data.movingTime && existing.elapsedTime === data.elapsedTime
-        && sameNumber(existing.averageHeartrate, data.averageHeartrate) && sameNumber(existing.maxHeartrate, data.maxHeartrate)) continue;
+        && sameNumber(existing.averageHeartrate, data.averageHeartrate) && sameNumber(existing.maxHeartrate, data.maxHeartrate)
+        && sameNumber(existing.totalElevationGain, data.totalElevationGain) && existing.summaryPolyline === data.summaryPolyline) continue;
       const fields = { ...data, source: 'HEALTH', detailJson: Prisma.DbNull, syncedAt: new Date() };
       const saved = await tx.activity.upsert({
         where: { stravaId },
@@ -232,8 +239,23 @@ export async function reconcileHealthActivities(userId: string, options: { detai
         select: { id: true, startDate: true, sportType: true },
       });
       if (!existingIds.has(stravaId) && saved.sportType === 'Run') newRuns.push({ id: saved.id, startDate: saved.startDate });
+      if (saved.sportType === 'Run' && data.summaryPolyline && existing?.summaryPolyline !== data.summaryPolyline) routeChanged.push({ id: saved.id, startDate: saved.startDate });
     }
   }, { timeout: 15_000 });
 
+  await queueRevierChecks(routeChanged);
   return { createdOrUpdated: desiredHealthRows.length, removed: staleRows.length, newRuns, pending };
+}
+
+/** Health-only runs with a GPS track take part in the Revier like Strava runs. */
+async function queueRevierChecks(runs: Array<{ id: string; startDate: Date }>) {
+  if (!runs.length) return;
+  try {
+    const settings = await db.territorySettings.findUnique({ where: { id: 'revier' }, select: { enabledAt: true } });
+    const events = runs.filter(run => settings && run.startDate >= settings.enabledAt).slice(0, 100)
+      .map(run => ({ name: 'territory/activity.check' as const, data: { activityId: run.id } }));
+    if (events.length) await inngest.send(events);
+  } catch (error) {
+    console.error('Health-Strecken wurden gespeichert, die Revierprüfung konnte aber nicht gestartet werden:', error);
+  }
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ActivityIndicator, DeviceEventEmitter, Modal, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../auth/AuthProvider';
-import { connectDeviceHealth, DEFAULT_HEALTH_TYPES, deviceHealthProvider, healthCursorKey, HealthReadPermissionError, HEALTH_CONNECTION_CHANGED, HEALTH_SYNC_COMPLETED, importHealthData, withHealthTimeout, type HealthRecordType } from '../health/healthSync';
+import { connectDeviceHealth, DEFAULT_HEALTH_TYPES, deviceHealthProvider, healthCursorKey, HealthReadPermissionError, HEALTH_CONNECTION_CHANGED, HEALTH_SYNC_COMPLETED, importHealthData, importWorkoutDetails, withHealthTimeout, WORKOUT_DETAIL_TYPES, type HealthRecordType } from '../health/healthSync';
 
 const SYNC_INTERVAL_MS = 30 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -11,6 +11,9 @@ const OVERLAP_MS = 2 * 60 * 60 * 1000;
 // athlete's real history. Dense samples (heart rate, steps, distance) stay on the short window.
 const HISTORY_DAYS = 365;
 const HISTORY_TYPES: HealthRecordType[] = ['workout', 'resting_heart_rate', 'vo2_max', 'body_mass'];
+// Pulse, distance and GPS inside each workout of the last year, imported backwards in 30-day steps.
+const DETAIL_STEP_DAYS = 14;
+const DETAIL_BUDGET_MS = 40_000;
 
 type Connection = { provider: string; consentedTypes: string[]; revokedAt: string | null };
 
@@ -23,6 +26,9 @@ export function HealthConnectPrompt() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An existing connection without the newer route scope is asked once to extend it.
+  const [upgrade, setUpgrade] = useState(false);
+  const upgradeAsked = useRef(false);
   const work = useRef<AbortController | null>(null);
   const lastAttempt = useRef(0);
   const dismissed = useRef(false);
@@ -65,6 +71,12 @@ export function HealthConnectPrompt() {
             await AsyncStorage.removeItem(cursorKey).catch(() => undefined);
             return;
           }
+          const upgradeKey = `${cursorKey}:route-scope-asked`;
+          if (connection && connection.consentedTypes.length && !connection.consentedTypes.includes('workout_route')
+            && !dismissed.current && !await AsyncStorage.getItem(upgradeKey).catch(() => null)) {
+            upgradeAsked.current = true;
+            setUpgrade(true);
+          }
           if (!connection || !connection.consentedTypes.length || (!pending && !(storedCursor > 0 && storedCursor <= startedAt))) {
             if (!dismissed.current) setVisible(true);
             return;
@@ -94,9 +106,30 @@ export function HealthConnectPrompt() {
             if (signal.aborted) return;
             await AsyncStorage.setItem(historyKey, String(startedAt));
           }
+          // Resume the workout-detail history where the last run stopped.
+          const detailKey = `${cursorKey}:workout-details-v1`;
+          const detailTypes = WORKOUT_DETAIL_TYPES.filter(type => connection.consentedTypes.includes(type));
+          const detailState = await AsyncStorage.getItem(detailKey).catch(() => null);
+          if (detailTypes.length && detailState !== 'done') {
+            const oldest = startedAt - HISTORY_DAYS * DAY_MS;
+            let to = detailState && Number(detailState) > 0 ? Number(detailState) : startedAt;
+            while (to > oldest && Date.now() - startedAt < DETAIL_BUDGET_MS) {
+              const from = Math.max(oldest, to - DETAIL_STEP_DAYS * DAY_MS);
+              await importWorkoutDetails(request, detailTypes, new Date(from), new Date(to), { signal, accountId: userId });
+              if (signal.aborted) return;
+              to = from;
+              await AsyncStorage.setItem(detailKey, to > oldest ? String(to) : 'done');
+            }
+          }
           if (!signal.aborted) DeviceEventEmitter.emit(HEALTH_SYNC_COMPLETED, userId);
         }
-        if (!signal.aborted) setVisible(false);
+        if (!signal.aborted) {
+          if (connect) {
+            upgradeAsked.current = false;
+            setUpgrade(false);
+          }
+          setVisible(upgradeAsked.current);
+        }
       });
     } catch (syncError) {
       if (work.current !== controller) return;
@@ -144,20 +177,25 @@ export function HealthConnectPrompt() {
   function defer() {
     if (busy) return;
     dismissed.current = true;
+    upgradeAsked.current = false;
+    if (upgrade && cursorKey) void AsyncStorage.setItem(`${cursorKey}:route-scope-asked`, '1').catch(() => undefined);
     setVisible(false);
   }
 
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={defer}>
     <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#000b' }}>
       <View style={{ backgroundColor: '#18181b', borderColor: '#3f3f46', borderWidth: 1, borderRadius: 20, padding: 20, gap: 12 }}>
-        <Text style={{ color: '#fafafa', fontSize: 20, fontWeight: '900' }}>{providerName} koppeln</Text>
+        <Text style={{ color: '#fafafa', fontSize: 20, fontWeight: '900' }}>{upgrade ? 'Neu: Strecken aus ' + providerName : `${providerName} koppeln`}</Text>
         <Text style={{ color: '#d4d4d8', fontSize: 14, lineHeight: 21 }}>
-          Kopple {providerName} mit Dorfdüsen, damit Trainings-, Schlaf- und Vitaldaten in deine persönliche Auswertung einfließen. Dein Gerät fragt dich, welche Daten freigegeben werden dürfen. Mit „{providerName} koppeln“ stimmst du außerdem zu, dass diese Daten in deinem Dorfdüsen-Konto gespeichert werden. Health-Workouts erscheinen mit Sportart, Zeit und verfügbarer Distanz in deiner Aktivitätenliste und der Düsen-Arena. Andere Vital- und Gesundheitswerte bleiben privat.
+          {upgrade
+            ? `Dorfdüsen kann jetzt auch die GPS-Strecken und Höhenmeter deiner Workouts aus ${providerName} übernehmen. Dann funktionieren Karte, Höhenprofil und Revier auch ohne Strava. Dein Gerät fragt dich nach der Freigabe für Trainingsrouten. Mit „Strecken freigeben“ stimmst du zu, dass die Strecken in deinem Dorfdüsen-Konto gespeichert werden.`
+            : `Kopple ${providerName} mit Dorfdüsen, damit Trainings-, Schlaf- und Vitaldaten in deine persönliche Auswertung einfließen. Dein Gerät fragt dich, welche Daten freigegeben werden dürfen. Mit „${providerName} koppeln“ stimmst du außerdem zu, dass diese Daten in deinem Dorfdüsen-Konto gespeichert werden.`}
+          {' '}Health-Workouts erscheinen mit Sportart, Zeit, Distanz, Puls und, falls aufgezeichnet, GPS-Strecke in deiner Aktivitätenliste und der Düsen-Arena. Strecken von Läufen sind wie bei Strava für Clubmitglieder und im Revier sichtbar. Andere Vital- und Gesundheitswerte bleiben privat.
         </Text>
         <Text style={{ color: '#a1a1aa', fontSize: 12, lineHeight: 18 }}>Du kannst die Kopplung später in Physiologie trennen. Bereits abgelehnte Freigaben änderst du direkt in {providerName}.</Text>
         {error ? <Text accessibilityLiveRegion="assertive" style={{ color: '#fca5a5', fontSize: 12 }}>{error}</Text> : null}
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void sync(true)} style={{ backgroundColor: '#ea580c', borderRadius: 12, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
-          {busy ? <><ActivityIndicator color="#fff" /><Text style={{ color: '#fff' }}>Verbindung wird eingerichtet …</Text></> : <Text style={{ color: '#fff', fontWeight: '800' }}>{providerName} koppeln</Text>}
+          {busy ? <><ActivityIndicator color="#fff" /><Text style={{ color: '#fff' }}>Verbindung wird eingerichtet …</Text></> : <Text style={{ color: '#fff', fontWeight: '800' }}>{upgrade ? 'Strecken freigeben' : `${providerName} koppeln`}</Text>}
         </Pressable>
         <Pressable accessibilityRole="button" disabled={busy} onPress={defer} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
           <Text style={{ color: '#d4d4d8', fontWeight: '700' }}>Später</Text>
