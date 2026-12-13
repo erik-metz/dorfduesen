@@ -106,3 +106,14 @@ Ohne erfolgreichen Erstimport zeigt die Homepage die bisherige lokale Galerie. D
 Die Arena enthält für angemeldete Mitglieder eine Revierkarte mit Gebieten, Flächenrangliste und Lauf-Ergebnissen. Geschlossene Outdoor-Läufe nehmen freie Fläche ein; vollständig umlaufene fremde Gebiete wechseln den Besitzer. Die erste Saison startet mit Migration `20261116120000_territories`, danach jeweils zum UTC-Quartalsbeginn. Vor dem neuen Code die Migration anwenden und anschließend die beiden neuen Inngest-Funktionen synchronisieren. Die mobile App benötigt einen neuen Build mit `react-native-svg`.
 
 [Regeln, Verarbeitung, Betrieb und Tests](docs/revier.md).
+
+## Health zuerst
+
+Hat eine Sitzung ein Workout aus Apple Health oder Health Connect, kommen Distanz, Zeit, Puls, Verlauf und Kilometer-Splits aus Health. Passt ein Strava-Eintrag dazu, bleibt es eine Aktivität: Die Strava-Zeile übernimmt die Health-Werte (`source = HEALTH`, `healthRecordId`), Stravas eigene Werte liegen in `stravaValues`. Strava ergänzt nur, was Health nicht aufzeichnet (Höhe, Strecke, Fotos, Segmente, Kudos), und bleibt die Quelle für Mitglieder und Sitzungen ohne Health. Das Revier bewertet weiter Stravas Strecke mit Stravas Zeit und Distanz.
+
+Jedes Health-Workout wird beim Sync einmal ausgewertet (`WorkoutHealthDetail`: Puls je 15 s, Distanzverlauf, Kilometer-Splits, Drift). Der Coach liest ausschließlich diese Auswertung, eigene Titel (`customName`) und Health-Titel, nie Strava-Daten. Ein eigener Titel lässt sich im Dashboard vergeben; ein leerer Titel stellt den ursprünglichen wieder her.
+
+Einführung:
+1. Migration `20261213120000_health_first_activities` mit `npx prisma migrate deploy` anwenden. Sie ergänzt nur Spalten und eine Tabelle.
+2. Neuen App-Code ausrollen.
+3. Einmalig `node --env-file=.env scripts/backfill-health-activities.mjs --apply` ausführen (ohne `--apply` nur Probelauf). Danach halten Health- und Strava-Sync die Verknüpfung aktuell.

@@ -75,6 +75,11 @@ export async function syncUserActivities(userId: string, perPage = 100, options:
     const activePlan = await db.trainingPlan.findFirst({ where: { userId, status: 'ACTIVE' }, select: { id: true, startDate: true } });
     const events = [];
     const territorySettings = await db.territorySettings.findUnique({ where: { id: 'revier' } });
+    // Health-linked rows keep their Health values; Strava's values go to `stravaValues`.
+    const linkedRows = new Map((await db.activity.findMany({
+      where: { stravaId: { in: activities.map(act => String(act.id)) }, OR: [{ healthRecordId: { not: null } }, { customName: { not: null } }] },
+      select: { stravaId: true, healthRecordId: true, customName: true },
+    })).map(row => [row.stravaId, row]));
     let syncedCount = 0;
     for (const act of activities) {
       const stravaId = String(act.id);
@@ -93,23 +98,24 @@ export async function syncUserActivities(userId: string, perPage = 100, options:
         }
         if (extractedDistance === null) extractedDistance = extractDistanceMeters(description);
       }
+      const linked = linkedRows.get(stravaId);
+      const stravaMetrics = {
+        distance: act.distance, movingTime: act.moving_time, elapsedTime: act.elapsed_time,
+        averageSpeed: act.average_speed ?? null, averageHeartrate: act.average_heartrate ?? null, maxHeartrate: act.max_heartrate ?? null,
+      };
       const record = await db.activity.upsert({
         where: { stravaId },
         update: {
-          name: act.name,
-          distance: act.distance,
+          ...(linked?.customName ? {} : { name: act.name }),
+          ...(linked?.healthRecordId ? {} : stravaMetrics),
+          ...(linked ? { stravaValues: { ...(linked.healthRecordId ? stravaMetrics : {}), title: act.name } } : {}),
           extractedDistance,
-          movingTime: act.moving_time,
-          elapsedTime: act.elapsed_time,
           totalElevationGain: act.total_elevation_gain,
           sportType: sportType,
           startDate: new Date(act.start_date),
           startDateLocal: new Date(act.start_date_local),
           timezone: act.timezone || null,
-          averageSpeed: act.average_speed ?? null,
           maxSpeed: act.max_speed ?? null,
-          averageHeartrate: act.average_heartrate ?? null,
-          maxHeartrate: act.max_heartrate ?? null,
           kudosCount: act.kudos_count ?? 0,
           commentCount: act.comment_count ?? 0,
           achievementCount: act.achievement_count ?? 0,

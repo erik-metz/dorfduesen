@@ -37,6 +37,7 @@ model User {
   healthMetrics   HealthMetric[]
   healthConnections MobileHealthConnection[]
   healthRecords   MobileHealthRecord[]
+  workoutDetails  WorkoutHealthDetail[]
   notifications   Notification[]
   pushTokens      PushToken[]
   weeklyGoals WeeklyGoal[]
@@ -163,6 +164,11 @@ model Activity {
   summaryPolyline    String?
   detailJson         Json?
   syncedAt           DateTime @default(now())
+  // HEALTH: training values (distance, time, heart rate) come from the linked Health workout.
+  source             String   @default("STRAVA")
+  healthRecordId     String?  @unique // MobileHealthRecord.id of the workout supplying the values
+  stravaValues       Json?    // Strava's own values of a Health-linked Strava row (restore and Revier)
+  customName         String?  // Title set in Dorfdüsen; the only title the coach may read
   territoryClaim     TerritoryClaim?
   matchedWorkouts    PlanWorkout[]
 
@@ -353,10 +359,33 @@ model MobileHealthRecord {
   recordedAt   DateTime?
   importedAt   DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  workoutDetail WorkoutHealthDetail?
 
   @@unique([userId, provider, recordId])
   @@index([userId, recordType, startAt])
   @@index([userId, provider, startAt])
+}
+
+// Per-workout analysis computed once from Health samples when they sync.
+model WorkoutHealthDetail {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  healthRecordId   String   @unique
+  healthRecord     MobileHealthRecord @relation(fields: [healthRecordId], references: [id], onDelete: Cascade)
+  sportType        String   // Derived from the Health activity type, never from Strava
+  startAt          DateTime
+  durationSeconds  Int
+  distanceMeters   Float?
+  averageHeartrate Float?
+  maxHeartrate     Float?
+  heartRateSamples Int      @default(0)
+  driftPercent     Float?   // Pace:HR decoupling (or HR rise without distance), second vs first half
+  series           Json     // { step, hr: (number|null)[], distance: (number|null)[] }
+  splits           Json     // [{ km, seconds, distance, averageHeartrate }]
+  computedAt       DateTime @default(now())
+
+  @@index([userId, startAt])
 }
 
 model Notification {

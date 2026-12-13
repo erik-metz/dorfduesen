@@ -5,6 +5,8 @@ import { calculateFitnessHistory } from '@/lib/training/history';
 import { readHealthSummary, SUMMARIZED_HEALTH_TYPES } from '@/lib/coach/health-summary';
 import { isHealthRecordType } from '@/lib/mobile/health';
 import { loadHealthActivities } from '@/lib/training/canonical-activities';
+import { calculateHeartRateZones, estimateMaxHeartRate } from '@/lib/training/zones';
+import { minuteSeries, timeInZones, type WorkoutSeries, type WorkoutSplit } from '@/lib/health/workout-analysis';
 
 export const planSelect = {
   id: true, title: true, status: true, goalType: true, targetDate: true,
@@ -24,6 +26,25 @@ export const weekSelect = {
 } satisfies Prisma.PlanWeekSelect;
 
 const HEALTH_SOURCE = 'Workouts aus Apple Health und Health Connect';
+
+/** Heart-rate zones from the athlete's own settings or Health measurements only. */
+async function healthHeartRateZones(userId: string) {
+  const [profile, measuredMax, resting] = await Promise.all([
+    db.userProfile.findUnique({ where: { userId }, select: { maxHeartrate: true, restingHeartrate: true, birthDate: true } }),
+    db.workoutHealthDetail.aggregate({ where: { userId, startAt: { gte: new Date(Date.now() - 365 * 86400000) } }, _max: { maxHeartrate: true } }),
+    db.mobileHealthRecord.findFirst({ where: { userId, recordType: 'resting_heart_rate' }, orderBy: { startAt: 'desc' }, select: { value: true } }),
+  ]);
+  const age = profile?.birthDate ? Math.floor((Date.now() - profile.birthDate.getTime()) / (365.25 * 86400000)) : null;
+  const maxHr = profile?.maxHeartrate ?? (measuredMax._max.maxHeartrate && measuredMax._max.maxHeartrate >= 150 ? Math.round(measuredMax._max.maxHeartrate) : null)
+    ?? (age && age >= 18 && age <= 100 ? estimateMaxHeartRate(age) : 185);
+  const restingValue = resting?.value && typeof resting.value === 'object' && !Array.isArray(resting.value) ? (resting.value as Record<string, unknown>).quantity ?? (resting.value as Record<string, unknown>).beatsPerMinute : null;
+  const restingHr = profile?.restingHeartrate ?? (typeof restingValue === 'number' ? Math.round(restingValue) : undefined);
+  const source = profile?.maxHeartrate ? 'Profil' : measuredMax._max.maxHeartrate && measuredMax._max.maxHeartrate >= 150 ? 'höchster Health-Puls der letzten 12 Monate' : age ? 'Alter' : 'Standardwert';
+  return { maxHr, restingHr: restingHr ?? null, source, zones: calculateHeartRateZones(maxHr, restingHr ?? undefined) };
+}
+
+const zoneMinutes = (series: WorkoutSeries, zones: ReturnType<typeof calculateHeartRateZones>) =>
+  Object.fromEntries(timeInZones(series, zones).map(zone => [`z${zone.zone}`, Math.round(zone.seconds / 6) / 10]));
 
 function dateKey(value: unknown) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -101,13 +122,48 @@ export async function readCoachData(userId: string, input: Record<string, unknow
     }
     case 'activities': {
       const items = (await loadHealthActivities(userId, start, end)).filter(item => typeof sport !== 'string' || item.sportType === sport);
+      const shown = items.slice(0, 20);
+      const [heart, series] = await Promise.all([
+        healthHeartRateZones(userId),
+        db.workoutHealthDetail.findMany({ where: { healthRecordId: { in: shown.map(item => item.healthRecordId) } }, select: { healthRecordId: true, series: true } }),
+      ]);
+      const seriesById = new Map(series.map(item => [item.healthRecordId, item.series as unknown as WorkoutSeries]));
       return { data: {
         from, to, truncated: items.length > 20, source: HEALTH_SOURCE,
-        activities: items.slice(0, 20).map(item => ({
-          name: item.name.slice(0, 160), sportType: item.sportType, startDate: item.startDate, distanceMeters: item.distance,
-          movingTime: item.movingTime, totalElevationGain: item.totalElevationGain, averageSpeed: item.averageSpeed,
-          averageHeartrate: item.averageHeartrate, maxHeartrate: item.maxHeartrate,
+        heartRateZones: { maxHr: heart.maxHr, restingHr: heart.restingHr, maxHrSource: heart.source, zones: heart.zones.map(({ zone, minHr, maxHr }) => ({ zone, minHr, maxHr })) },
+        activities: shown.map(item => {
+          const itemSeries = seriesById.get(item.healthRecordId);
+          return {
+            id: item.healthRecordId, name: item.name, sportType: item.sportType, startDate: item.startDate,
+            distanceMeters: item.manualDistance ?? item.distance, movingTime: item.movingTime, averageSpeed: item.averageSpeed,
+            averageHeartrate: item.averageHeartrate === null ? null : Math.round(item.averageHeartrate), maxHeartrate: item.maxHeartrate,
+            heartRateSamples: item.heartRateSamples, driftPercent: item.driftPercent,
+            minutesInZones: itemSeries?.hr ? zoneMinutes(itemSeries, heart.zones) : null,
+          };
+        }),
+      } };
+    }
+    case 'activity_detail': {
+      if (typeof id !== 'string') return { data: { error: 'Bitte die id aus der Aktivitätenliste angeben.' } };
+      const providers = (await db.mobileHealthConnection.findMany({
+        where: { userId, revokedAt: null, consentedAt: { not: null }, consentedTypes: { has: 'workout' } }, select: { provider: true },
+      })).map(item => item.provider);
+      const detail = await db.workoutHealthDetail.findFirst({ where: { userId, healthRecordId: id, healthRecord: { provider: { in: providers } } } });
+      if (!detail) return { data: { error: 'Diese Aktivität gibt es in den Health-Daten nicht.' } };
+      const [match] = await loadHealthActivities(userId, detail.startAt, new Date(detail.startAt.getTime() + 1000)).then(list => list.filter(item => item.healthRecordId === id));
+      const heart = await healthHeartRateZones(userId);
+      const series = detail.series as unknown as WorkoutSeries;
+      return { data: {
+        id, name: match?.name, sportType: detail.sportType, startDate: detail.startAt, durationSeconds: detail.durationSeconds,
+        distanceMeters: detail.distanceMeters, averageHeartrate: detail.averageHeartrate, maxHeartrate: detail.maxHeartrate,
+        heartRateSamples: detail.heartRateSamples, driftPercent: detail.driftPercent,
+        minutesInZones: series.hr ? zoneMinutes(series, heart.zones) : null,
+        heartRateZones: heart.zones.map(({ zone, minHr, maxHr }) => ({ zone, minHr, maxHr })),
+        kilometerSplits: (detail.splits as unknown as WorkoutSplit[]).map(split => ({
+          km: split.km, distanceMeters: split.distance, seconds: split.seconds, averageHeartrate: split.averageHeartrate,
         })),
+        perMinute: minuteSeries(series),
+        source: HEALTH_SOURCE,
       } };
     }
     case 'health': {

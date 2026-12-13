@@ -1,5 +1,7 @@
 import { db } from '@/lib/db';
 import { getValidStravaToken } from './tokens';
+import type { Activity } from '@prisma/client';
+import type { WorkoutSeries, WorkoutSplit } from '@/lib/health/workout-analysis';
 
 export interface ActivitySplit {
   split: number;
@@ -77,6 +79,9 @@ export interface ActivityDetailData {
   sufferScore?: number | null;
   deviceName?: string | null;
   sourceName?: string | null;
+  customName?: string | null;
+  /** HEALTH when distance, time, heart rate, curves and splits come from Apple Health or Health Connect. */
+  dataSource?: 'HEALTH' | 'STRAVA';
   gear?: {
     id: string;
     name: string;
@@ -147,6 +152,76 @@ function downsampleStreams(
   return result;
 }
 
+const nearestByTime = (points: ActivityStreamPoint[], time: number) => {
+  let best: ActivityStreamPoint | undefined;
+  for (const point of points) if (!best || Math.abs(point.time - time) < Math.abs(best.time - time)) best = point;
+  return best;
+};
+
+/**
+ * Health first: curves, splits and training values come from the Health workout.
+ * Strava only adds what Health does not record (altitude, photos, segments, gear).
+ */
+async function withHealthValues(activity: Activity, base: ActivityDetailData | null): Promise<ActivityDetailData> {
+  const health = activity.healthRecordId ? await db.workoutHealthDetail.findUnique({
+    where: { healthRecordId: activity.healthRecordId },
+    select: { series: true, splits: true, healthRecord: { select: { provider: true, sourceName: true, value: true } } },
+  }) : null;
+  const stravaStreams = base?.streams ?? [];
+  const values = {
+    id: activity.id, stravaId: activity.stravaId, name: activity.name, customName: activity.customName, sportType: activity.sportType,
+    startDate: activity.startDate.toISOString(), distance: activity.distance, movingTime: activity.movingTime, elapsedTime: activity.elapsedTime,
+    totalElevationGain: activity.totalElevationGain, averageHeartrate: activity.averageHeartrate, maxHeartrate: activity.maxHeartrate,
+    averageSpeed: activity.averageSpeed, maxSpeed: base?.maxSpeed ?? activity.maxSpeed,
+  };
+  if (!health) {
+    return { ...(base ?? { cachedAt: new Date().toISOString(), streams: [], splitsMetric: [], bestEfforts: [], segmentEfforts: [] }), ...values, dataSource: activity.healthRecordId ? 'HEALTH' : 'STRAVA' };
+  }
+  const series = health.series as unknown as WorkoutSeries;
+  const length = Math.max(series.hr?.length ?? 0, series.distance?.length ?? 0);
+  let streams: ActivityStreamPoint[];
+  if (series.distance) {
+    const every = Math.max(1, Math.ceil(length / 200));
+    streams = [];
+    for (let index = 0; index < length; index += every) {
+      const time = (index + 1) * series.step;
+      const distance = series.distance[index] ?? 0;
+      const previous = index >= every ? series.distance[index - every] ?? 0 : 0;
+      const speed = (distance - previous) / (series.step * Math.min(every, index + 1));
+      streams.push({
+        time, distance,
+        heartrate: series.hr?.[index] ?? undefined,
+        speed: speed > 0 ? speed : undefined,
+        altitude: nearestByTime(stravaStreams, time)?.altitude,
+      });
+    }
+  } else {
+    // No distance in Health (e.g. rowing or strength): keep Strava's curve, but with the Health pulse.
+    streams = stravaStreams.map(point => ({ ...point, heartrate: series.hr?.[Math.min(length - 1, Math.floor(point.time / series.step))] ?? undefined }));
+  }
+  const stravaSplits = base?.splitsMetric ?? [];
+  const splits = (health.splits as unknown as WorkoutSplit[]).map((split, index) => ({
+    split: split.km, distance: split.distance, elapsed_time: split.seconds, moving_time: split.seconds,
+    elevation_difference: stravaSplits[index]?.elevation_difference ?? 0,
+    average_speed: split.seconds > 0 ? split.distance / split.seconds : 0,
+    average_heartrate: split.averageHeartrate,
+    pace_zone: null,
+  }));
+  const value = health.healthRecord.value && typeof health.healthRecord.value === 'object' && !Array.isArray(health.healthRecord.value)
+    ? health.healthRecord.value as Record<string, unknown> : {};
+  const energy = value.totalEnergyBurned && typeof value.totalEnergyBurned === 'object' ? (value.totalEnergyBurned as Record<string, unknown>).quantity : null;
+  return {
+    ...(base ?? { cachedAt: new Date().toISOString(), bestEfforts: [], segmentEfforts: [], summaryPolyline: activity.summaryPolyline, detailedPolyline: null }),
+    ...values,
+    calories: typeof energy === 'number' ? Math.round(energy) : base?.calories ?? null,
+    deviceName: health.healthRecord.sourceName ?? base?.deviceName ?? null,
+    sourceName: health.healthRecord.provider === 'APPLE_HEALTH' ? 'Apple Health' : 'Health Connect',
+    streams: streams.length >= 2 ? streams : stravaStreams,
+    splitsMetric: splits.length ? splits : stravaSplits,
+    dataSource: 'HEALTH',
+  };
+}
+
 export async function getActivityDetails(
   userId: string,
   stravaId: string
@@ -164,8 +239,9 @@ export async function getActivityDetails(
   // to the remote API, and enforce ownership before returning cached details.
   if (stravaId.startsWith('health:')) {
     if (activity.userId !== userId) throw new Error('Keine Berechtigung für diese Aktivität.');
-    if (activity.detailJson) return activity.detailJson as unknown as ActivityDetailData;
-    throw new Error('Health-Aktivitätsdetails sind nicht verfügbar.');
+    if (!activity.healthRecordId && activity.detailJson) return activity.detailJson as unknown as ActivityDetailData;
+    if (!activity.healthRecordId) throw new Error('Health-Aktivitätsdetails sind nicht verfügbar.');
+    return withHealthValues(activity, null);
   }
 
   // 2. Return cached detail data if already stored
@@ -173,7 +249,7 @@ export async function getActivityDetails(
     try {
       const cached = activity.detailJson as unknown as ActivityDetailData;
       if (cached && cached.stravaId === stravaId) {
-        return cached;
+        return withHealthValues(activity, cached);
       }
     } catch (e) {
       console.warn('Fehler beim Parsen der gecachten Detaildaten:', e);
@@ -330,5 +406,5 @@ export async function getActivityDetails(
     console.error('Fehler beim Speichern der Activity-Detaildaten in der DB:', dbErr);
   }
 
-  return detailData;
+  return withHealthValues(activity, detailData);
 }

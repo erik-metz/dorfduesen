@@ -801,6 +801,35 @@ export function DashboardView({
                         </div>
                         <h3 className="text-base font-bold text-white group-hover:text-orange-400 transition-colors flex items-center gap-2">
                           <span>{act.name}</span>
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              title="Eigenen Titel vergeben"
+                              aria-label={`Eigenen Titel für ${act.name} vergeben`}
+                              disabled={distanceSaving === `name:${act.stravaId}`}
+                              onClick={async (event) => {
+                                event.stopPropagation();
+                                const value = window.prompt('Eigener Titel (leer lassen stellt den ursprünglichen Titel wieder her). Den eigenen Titel kann auch der Coach lesen:', act.name);
+                                if (value === null) return;
+                                setDistanceSaving(`name:${act.stravaId}`);
+                                try {
+                                  const response = await fetch(`/api/strava/activities/${encodeURIComponent(act.stravaId)}/name`, {
+                                    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: value }),
+                                  });
+                                  if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? 'Titel konnte nicht gespeichert werden.');
+                                  setDetailsCache(cache => { const next = { ...cache }; delete next[act.stravaId]; return next; });
+                                  router.refresh();
+                                } catch (error) {
+                                  window.alert(error instanceof Error ? error.message : 'Fehler beim Speichern.');
+                                } finally {
+                                  setDistanceSaving(null);
+                                }
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-orange-400 disabled:opacity-50"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </h3>
                         {act.averageHeartrate && (
                           <div className="flex items-center gap-1 text-[11px] text-rose-400 font-semibold">

@@ -103,9 +103,18 @@ async function getProjection(seasonKey: string, inputHash: string, valid: ValidC
   return value;
 }
 
-export type ActivitySource = { summaryPolyline: string | null; sportType: string; startDate: Date; elapsedTime: number; distance: number };
+export type ActivitySource = { summaryPolyline: string | null; sportType: string; startDate: Date; elapsedTime: number; distance: number; stravaValues?: Prisma.JsonValue | null };
+/** The Revier judges Strava's track, so it uses Strava's own time and distance even when Health supplies the activity values. */
+function trackValues(activity: ActivitySource) {
+  const stored = activity.stravaValues && typeof activity.stravaValues === 'object' && !Array.isArray(activity.stravaValues) ? activity.stravaValues as Record<string, unknown> : {};
+  return {
+    elapsedTime: typeof stored.elapsedTime === 'number' ? stored.elapsedTime : activity.elapsedTime,
+    distance: typeof stored.distance === 'number' ? stored.distance : activity.distance,
+  };
+}
 export function sourceHash(activity: ActivitySource, rulesVersion = RULES_VERSION) {
-  return createHash('sha256').update(JSON.stringify([activity.summaryPolyline, activity.sportType, activity.startDate.toISOString(), activity.elapsedTime, activity.distance, rulesVersion])).digest('hex');
+  const track = trackValues(activity);
+  return createHash('sha256').update(JSON.stringify([activity.summaryPolyline, activity.sportType, activity.startDate.toISOString(), track.elapsedTime, track.distance, rulesVersion])).digest('hex');
 }
 export async function getSeason(now = new Date()) {
   const settings = await db.territorySettings.findUniqueOrThrow({ where: { id: 'revier' } });
@@ -135,7 +144,7 @@ export async function evaluateActivity(activityId: string) {
   if (previous?.sourceHash === hash && previous.checkedAt.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) return;
   let reason: Reason | null = null;
   let geometry: Shape | null = null;
-  let endedAt = new Date(activity.startDate.getTime() + activity.elapsedTime * 1000);
+  let endedAt = new Date(activity.startDate.getTime() + trackValues(activity).elapsedTime * 1000);
   if (!['Run', 'TrailRun'].includes(activity.sportType)) reason = 'SPORT';
   else if (activity.startDate < season.start || endedAt >= season.end || endedAt > new Date()) reason = 'OLD';
   else if (activity.stravaId.startsWith('health:')) reason = 'NO_GPS';
@@ -176,7 +185,7 @@ export async function getTerritoryData(userId: string): Promise<TerritoryData> {
   const season = await getSeason(now);
   const rows = await db.territoryClaim.findMany({
     where: { endedAt: { gte: season.start, lt: season.end, lte: now }, activity: { startDate: { gte: season.start } } },
-    select: { id: true, activityId: true, sourceHash: true, rulesVersion: true, status: true, reason: true, endedAt: true, checkedAt: true, activity: { select: { userId: true, name: true, stravaId: true, summaryPolyline: true, sportType: true, startDate: true, elapsedTime: true, distance: true,
+    select: { id: true, activityId: true, sourceHash: true, rulesVersion: true, status: true, reason: true, endedAt: true, checkedAt: true, activity: { select: { userId: true, name: true, stravaId: true, summaryPolyline: true, sportType: true, startDate: true, elapsedTime: true, distance: true, stravaValues: true,
       user: { select: { id: true, firstname: true, lastname: true } } } } },
   });
   const current = rows.filter(row => row.sourceHash === sourceHash(row.activity, row.rulesVersion));
@@ -224,7 +233,7 @@ export async function getTerritoryData(userId: string): Promise<TerritoryData> {
     changes.set(groupId, change);
   }
   const own = await db.activity.findMany({ where: { userId, sportType: { in: ['Run', 'TrailRun'] }, startDate: { gte: season.start, lt: season.end } },
-    orderBy: [{ startDate: 'desc' }, { id: 'asc' }], take: 10, select: { id: true, name: true, stravaId: true, startDate: true, elapsedTime: true, distance: true, sportType: true, summaryPolyline: true, territoryClaim: { select: { sourceHash: true, rulesVersion: true, status: true, reason: true } } } });
+    orderBy: [{ startDate: 'desc' }, { id: 'asc' }], take: 10, select: { id: true, name: true, stravaId: true, startDate: true, elapsedTime: true, distance: true, stravaValues: true, sportType: true, summaryPolyline: true, territoryClaim: { select: { sourceHash: true, rulesVersion: true, status: true, reason: true } } } });
   return {
     season: { key: season.key, start: season.start.toISOString(), end: season.end.toISOString() },
     myAreaM2: leaderboard.get(userId)?.areaM2 ?? 0,

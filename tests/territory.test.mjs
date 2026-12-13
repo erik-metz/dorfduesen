@@ -106,7 +106,7 @@ test('territory: syncing a run schedules evaluation without an active training p
       syncState: { upsert: async () => ({}), updateMany: async () => ({ count: 1 }) },
       trainingPlan: { findFirst: async () => null },
       territorySettings: { findUnique: async () => ({ enabledAt: new Date('2026-11-01') }) },
-      activity: { upsert: async () => ({ id:'run-1' }) }, syncLog: { create: async () => ({}) },
+      activity: { findMany: async () => [], upsert: async () => ({ id:'run-1' }) }, syncLog: { create: async () => ({}) },
     } },
     './tokens': { getValidStravaToken: async () => 'test' },
     '@/lib/inngest/client': { inngest: { send: async events => sent.push(...events) } },

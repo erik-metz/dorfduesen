@@ -6,7 +6,7 @@ import { calculateFitnessHistory } from '@/lib/training/history';
 import { estimateVo2max } from '@/lib/training/vo2max';
 import { getTrainingPaces } from '@/lib/training/vdot';
 import { calculateHeartRateZones, estimateMaxHeartRate } from '@/lib/training/zones';
-import { buildCanonicalActivities, buildHealthOverview, healthMetricHistory } from '@/lib/mobile/health-overview';
+import { buildHealthOverview, healthMetricHistory } from '@/lib/mobile/health-overview';
 
 export async function getCoachProfileData(userId: string) {
   'use cache: remote';
@@ -15,14 +15,14 @@ export async function getCoachProfileData(userId: string) {
 
   const now = new Date();
   const healthFrom = new Date(now.getTime() - 182 * 86400000);
-  const [profile, activities, metrics, healthWorkouts, healthSignals, healthDailyRecords, healthHeartRate] = await Promise.all([
+  const [profile, activities, metrics, healthWorkouts, healthSignals, healthDailyRecords] = await Promise.all([
     db.userProfile.findUnique({ where: { userId } }),
-    db.activity.findMany({ where: { userId, startDate: { gte: new Date(now.getTime() - 38 * 7 * 86400000), lte: now } } }),
+    db.activity.findMany({ where: { userId, startDate: { gte: new Date(now.getTime() - 38 * 7 * 86400000), lte: now } }, omit: { detailJson: true } }),
     db.healthMetric.findMany({ where: { userId, date: { lte: now } }, orderBy: { date: 'desc' } }),
     db.mobileHealthRecord.findMany({
-      where: { userId, startAt: { gte: healthFrom, lte: now }, recordType: { in: ['workout', 'distance', 'walking_running_distance', 'cycling_distance', 'swimming_distance'] } },
+      where: { userId, startAt: { gte: healthFrom, lte: now }, recordType: 'workout' },
       select: { id: true, provider: true, recordId: true, recordType: true, startAt: true, endAt: true, value: true, sourceName: true, sourceId: true },
-      orderBy: { startAt: 'desc' }, take: 2500,
+      orderBy: { startAt: 'desc' }, take: 1000,
     }),
     db.mobileHealthRecord.findMany({
       where: { userId, startAt: { gte: healthFrom, lte: now }, recordType: { in: ['vo2_max', 'resting_heart_rate', 'heart_rate_variability', 'body_mass', 'body_fat_percentage', 'oxygen_saturation', 'respiratory_rate'] } },
@@ -34,14 +34,10 @@ export async function getCoachProfileData(userId: string) {
       select: { id: true, provider: true, recordId: true, recordType: true, startAt: true, endAt: true, value: true, sourceName: true, sourceId: true },
       orderBy: { startAt: 'desc' }, take: 4000,
     }),
-    db.mobileHealthRecord.findMany({
-      where: { userId, startAt: { gte: new Date(now.getTime() - 84 * 86400000), lte: now }, recordType: 'heart_rate' },
-      select: { id: true, provider: true, recordId: true, recordType: true, startAt: true, endAt: true, value: true, sourceName: true, sourceId: true },
-      orderBy: { startAt: 'desc' }, take: 5000,
-    }),
   ]);
-  const healthRecords = [...healthWorkouts, ...healthSignals, ...healthDailyRecords, ...healthHeartRate];
-  const canonicalActivities = buildCanonicalActivities(userId, healthRecords, activities, now);
+  // Activity rows already carry Health values where a Health workout exists.
+  const healthRecords = [...healthWorkouts, ...healthSignals, ...healthDailyRecords];
+  const canonicalActivities = activities;
   const healthMetrics = healthMetricHistory(healthRecords, userId);
   const historicalMetrics = [...metrics, ...healthMetrics].sort((a, b) => b.date.getTime() - a.date.getTime());
   const latestHealthRestingHr = healthMetrics.filter(metric => metric.restingHeartrate !== null).sort((a, b) => b.date.getTime() - a.date.getTime())[0]?.restingHeartrate ?? null;
