@@ -35,7 +35,10 @@ export function HealthConnectPrompt() {
   const dismissed = useRef(false);
 
   const sync = useCallback(async (connect = false) => {
-    if (!userId || !cursorKey || work.current || AppState.currentState === 'background') return;
+    if (!userId || !cursorKey || AppState.currentState === 'background') return;
+    // The prompt can show while a background import still runs; the athlete's tap wins over it.
+    if (work.current && !connect) return;
+    work.current?.abort();
     const startedAt = Date.now();
     if (!connect && startedAt - lastAttempt.current < SYNC_INTERVAL_MS) return;
 
