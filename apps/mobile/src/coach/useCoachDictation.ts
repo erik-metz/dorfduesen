@@ -3,6 +3,9 @@ import { AppState, Linking, Platform } from 'react-native';
 import { ExpoSpeechRecognitionModule as speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 const locale = 'de-DE';
+// iOS keeps listening until stopped, so a pause in speech ends the dictation.
+const SILENCE_MS = 2000;
+const NO_SPEECH_MS = 8000;
 const fallback = 'Lokale Spracheingabe ist hier nicht verfügbar. Du kannst die Diktierfunktion deiner Tastatur verwenden.';
 
 export function useCoachDictation(enabled: boolean, onFinal: (text: string) => void) {
@@ -15,6 +18,20 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
   const session = useRef<symbol | null>(null);
   const recording = useRef(false);
   const lastTranscript = useRef('');
+  const silence = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function clearSilence() {
+    if (silence.current) clearTimeout(silence.current);
+    silence.current = null;
+  }
+
+  function stopAfter(milliseconds: number) {
+    clearSilence();
+    silence.current = setTimeout(() => {
+      silence.current = null;
+      if (recording.current) speech.stop();
+    }, milliseconds);
+  }
 
   async function openSettings() {
     try {
@@ -34,6 +51,7 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
     if (!recording.current) return;
     const text = event.results[0]?.transcript ?? '';
     lastTranscript.current = text;
+    if (text.trim()) stopAfter(SILENCE_MS);
     if (event.isFinal) {
       onFinal(text);
       lastTranscript.current = '';
@@ -54,6 +72,7 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
   });
 
   useSpeechRecognitionEvent('end', () => {
+    clearSilence();
     if (!recording.current) return;
     recording.current = false;
     session.current = null;
@@ -65,6 +84,7 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
 
   useEffect(() => {
     function cancel(updateState: boolean) {
+      clearSilence();
       session.current = null;
       lastTranscript.current = '';
       if (recording.current) {
@@ -86,6 +106,7 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
 
   async function toggle() {
     if (recording.current) {
+      clearSilence();
       speech.stop();
       return;
     }
@@ -126,6 +147,7 @@ export function useCoachDictation(enabled: boolean, onFinal: (text: string) => v
       recording.current = true;
       setListening(true);
       speech.start({ lang: locale, interimResults: true, requiresOnDeviceRecognition: true });
+      stopAfter(NO_SPEECH_MS);
     } catch {
       if (session.current === attempt) {
         recording.current = false;
