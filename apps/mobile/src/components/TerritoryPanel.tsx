@@ -17,6 +17,10 @@ function project(p: number[]) {
   return [(p[0] + 180) / 360, (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2];
 }
 
+// The map opens on the Nordheim area; territories from trips elsewhere would otherwise zoom it out to the whole world.
+const HOME: [number, number] = [8.407, 49.684];
+const nearHome = (p: number[]) => Math.abs(p[0] - HOME[0]) <= 0.2 && Math.abs(p[1] - HOME[1]) <= 0.135;
+
 export function TerritoryPanel({ data, loading = false, error, onRetry, myUserId }: {
   data: TerritoryData | undefined;
   myUserId?: string;
@@ -98,8 +102,8 @@ export function TerritoryPanel({ data, loading = false, error, onRetry, myUserId
   const [changesOpen, setChangesOpen] = useState(false);
   const [tileError, setTileError] = useState(false);
   const camera = useMemo(() => {
-    const points = data?.territories.flatMap(t => t.geometry.type === 'Polygon' ? t.geometry.coordinates.flat() : t.geometry.coordinates.flat(2)).map(project) ?? [];
-    if (!points.length) { const center = project([8.407, 49.684]); return { center, zoom: 13 }; }
+    const points = data?.territories.flatMap(t => t.geometry.type === 'Polygon' ? t.geometry.coordinates.flat() : t.geometry.coordinates.flat(2)).filter(nearHome).map(project) ?? [];
+    if (!points.length) { const center = project(HOME); return { center, zoom: 13 }; }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of points) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
     const zoom = Math.max(1, Math.min(16, Math.floor(Math.log2(Math.min((width - 40) / (256 * Math.max(maxX - minX, 1e-8)), 240 / (256 * Math.max(maxY - minY, 1e-8)))))));

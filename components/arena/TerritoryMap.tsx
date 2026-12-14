@@ -4,6 +4,10 @@ import { useEffect, useRef } from 'react';
 import type { TerritoryData } from '@/lib/territory/types';
 import 'leaflet/dist/leaflet.css';
 
+// The map opens on the Nordheim area; territories from trips elsewhere would otherwise zoom it out to the whole world.
+const HOME: [number, number] = [49.684, 8.407];
+const HOME_BOUNDS: [[number, number], [number, number]] = [[HOME[0] - 0.135, HOME[1] - 0.2], [HOME[0] + 0.135, HOME[1] + 0.2]];
+
 export default function TerritoryMap({ territories, onSelect }: { territories: TerritoryData['territories']; onSelect: (id: string) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const viewport = useRef<{ center: import('leaflet').LatLng; zoom: number } | null>(null);
@@ -12,7 +16,7 @@ export default function TerritoryMap({ territories, onSelect }: { territories: T
     let map: import('leaflet').Map | undefined;
     void import('leaflet').then(L => {
       if (disposed || !container.current) return;
-      map = L.map(container.current, { scrollWheelZoom: false }).setView(viewport.current?.center ?? [49.684, 8.407], viewport.current?.zoom ?? 13);
+      map = L.map(container.current, { scrollWheelZoom: false }).setView(viewport.current?.center ?? HOME, viewport.current?.zoom ?? 13);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
       const layers = L.featureGroup().addTo(map);
       for (const territory of territories) {
@@ -33,7 +37,19 @@ export default function TerritoryMap({ territories, onSelect }: { territories: T
           });
         });
       }
-      if (territories.length && !viewport.current) map.fitBounds(layers.getBounds(), { padding: [24, 24], maxZoom: 15 });
+      if (territories.length && !viewport.current) {
+        const region = L.latLngBounds(HOME_BOUNDS);
+        const local = L.latLngBounds([]);
+        layers.eachLayer(layer => {
+          const bounds = (layer as import('leaflet').GeoJSON).getBounds();
+          if (region.intersects(bounds)) local.extend(bounds);
+        });
+        // Clip to the home region so a long trip that crosses it cannot widen the view.
+        if (local.isValid()) map.fitBounds(L.latLngBounds(
+          [Math.max(local.getSouth(), region.getSouth()), Math.max(local.getWest(), region.getWest())],
+          [Math.min(local.getNorth(), region.getNorth()), Math.min(local.getEast(), region.getEast())],
+        ), { padding: [24, 24], maxZoom: 15 });
+      }
       const resize = new ResizeObserver(() => map?.invalidateSize());
       resize.observe(container.current);
       map.on('unload', () => resize.disconnect());
