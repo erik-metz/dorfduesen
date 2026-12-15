@@ -10,6 +10,7 @@ import { useCoachDictation } from '../../src/coach/useCoachDictation';
 import { COACH_CHAT_DAILY_LIMIT, COACH_CONSENT_VERSION as consentVersion, joinDictation, type CoachSettings, type CoachQuota } from '../../src/coach/contracts';
 
 import { coachQuotaLabel, currentCoachQuota, mergeCoachQuota, refreshDailyCoachSettings } from '../../src/coach/settings-cache';
+import { formatLastUsed } from '../../src/coach/last-used';
 
 const settingsStorage = { read: AsyncStorage.getItem, write: AsyncStorage.setItem };
 const endpoint = '/api/mobile/coach';
@@ -19,7 +20,7 @@ const planStatuses: Record<string, string> = {
 };
 const weekdays = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
-type Conversation = { id: string; title: string };
+type Conversation = { id: string; title: string; updatedAt?: string };
 type Plan = { id: string; title: string; status: string; totalWeeks: number };
 type Proposal = {
   title: string; weeklyAvailability: number; preferredLongRunDay?: number; targetDate?: string;
@@ -404,6 +405,7 @@ function CoachChat() {
     </ScrollView> : history ? <ScrollView contentContainerStyle={styles.list}>
       {conversations.length ? conversations.map(item => <View key={item.id} style={styles.card}>
         <Text style={styles.subheading}>{item.title}</Text>
+        {item.updatedAt ? <Text style={styles.muted}>{formatLastUsed(item.updatedAt)}</Text> : null}
         <View style={styles.row}>
           <Button label="Öffnen" disabled={busy} onPress={() => void perform(async () => {
             await loadConversation(item.id); setDraft(''); setPending(undefined); setHistory(false);

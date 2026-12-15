@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, ChevronDown, Mic, Square } from 'lucide-react';
 import { COACH_CONSENT_VERSION, joinDictation, type CoachQuota, type CoachSettings } from '@/apps/mobile/src/coach/contracts';
 import { coachQuotaLabel, currentCoachQuota, mergeCoachQuota, refreshDailyCoachSettings } from '@/apps/mobile/src/coach/settings-cache';
+import { formatLastUsed } from '@/apps/mobile/src/coach/last-used';
 import { useBrowserDictation } from './useBrowserDictation';
 
 const endpoint = '/api/coach/chat';
@@ -13,7 +14,7 @@ const settingsStorage = {
 };
 const button = 'rounded-lg bg-zinc-800 px-3 py-2 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 disabled:opacity-50';
 const primary = 'rounded-lg bg-orange-500 px-3 py-2 text-sm font-bold text-zinc-950 hover:bg-orange-400 disabled:opacity-50';
-type Conversation = { id: string; title: string };
+type Conversation = { id: string; title: string; updatedAt?: string };
 type Plan = { id: string; status: string };
 type Turn = {
   id: string; conversationId: string; question: string; answer?: string; status: string;
@@ -272,12 +273,15 @@ export function CoachChat({ userId, onPlanChanged, onOpenPlan }: {
     {list ? <div className="space-y-2">
       {list.conversations.length === 0 && <p className="text-sm text-zinc-400">Du hast noch keine Gespräche.</p>}
       {list.conversations.map(item => <div key={item.id} className="flex flex-wrap justify-between gap-2">
-        <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => {
+        <button type="button" className={`${button} min-w-0 flex-1 text-left`} disabled={busy} onClick={() => void perform(async () => {
           await openConversation(item.id);
           setDraft('');
           setPending(undefined);
           setList(undefined);
-        })}>{item.title}</button>
+        })}>
+          <span className="block">{item.title}</span>
+          {item.updatedAt && <span className="block text-xs font-normal text-zinc-400">{formatLastUsed(item.updatedAt)}</span>}
+        </button>
         <button type="button" className={button} disabled={busy} onClick={() => {
           if (!window.confirm('Dieses Gespräch löschen?')) return;
           void perform(async () => {
