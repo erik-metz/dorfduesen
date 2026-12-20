@@ -29,6 +29,11 @@ export default function TabsLayout() {
               </Pressable>
             ) : null}
             <AppVersionBadge />
+            <Pressable onPress={() => router.push('/account')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Konto und Einstellungen öffnen">
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                <Path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" stroke="#fafafa" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </Pressable>
           </View>
         ),
         tabBarStyle: { backgroundColor: '#18181b', borderTopColor: '#27272a' },

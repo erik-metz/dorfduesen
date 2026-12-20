@@ -12,6 +12,7 @@ export default function RootLayout() {
         <Stack.Screen name="auth/callback" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="admin" />
+        <Stack.Screen name="account" />
       </Stack>
       <UpdateBanner />
     </AuthProvider>
