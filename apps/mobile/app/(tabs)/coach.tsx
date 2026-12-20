@@ -1,10 +1,9 @@
-import { useIsFocused } from 'expo-router/react-navigation';
+import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useCoachDictation } from '../../src/coach/useCoachDictation';
 import { COACH_CHAT_DAILY_LIMIT, COACH_CONSENT_VERSION as consentVersion, joinDictation, type CoachSettings, type CoachQuota } from '../../src/coach/contracts';
@@ -75,7 +74,7 @@ export default function CoachScreen() {
 function CoachChat() {
   const { apiFetch, user } = useAuth();
   const focused = useIsFocused();
-  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [consent, setConsent] = useState(false);
   const [conversation, setConversation] = useState<Conversation>();
@@ -372,7 +371,7 @@ function CoachChat() {
   const sendDisabled = busy || sending || dictation.listening || dictation.starting || Boolean(pending) || !draft.trim()
     || remaining?.messages === 0 || Boolean(selected?.premium && remaining?.premiumMessages === 0);
 
-  return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
+  return <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
     <View style={styles.toolbar}>
       {planView ? <Button label="Zum Chat" onPress={() => setPlanView(undefined)} /> : <>
         <Button label={history ? 'Zum Chat' : 'Gespräche'} disabled={busy || sending} onPress={() => {
