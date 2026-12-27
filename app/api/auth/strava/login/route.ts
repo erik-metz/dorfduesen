@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db';
+import { STRAVA_READ_SCOPE, STRAVA_UPLOAD_SCOPE } from '@/lib/strava/scope';
 import { getMobileAppRedirectUri, hashMobileSecret, makeMobileRedirectUrl } from '@/lib/auth/mobile-session';
 
 export async function GET(request: Request) {
@@ -53,7 +54,8 @@ export async function GET(request: Request) {
     });
   }
 
-  const scope = 'read,activity:read_all';
+  // Uploading is asked for only when a member switches it on, never at a normal sign-in.
+  const scope = searchParams.get('upload') === '1' ? STRAVA_UPLOAD_SCOPE : STRAVA_READ_SCOPE;
 
   const stravaAuthUrl = new URL('https://www.strava.com/oauth/authorize');
   stravaAuthUrl.searchParams.set('client_id', clientId);

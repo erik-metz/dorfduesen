@@ -152,18 +152,33 @@ function metersOf(quantity: unknown): number | null {
 type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
 type WorkoutProxy = Awaited<ReturnType<HealthKitModule['queryWorkoutSamples']>>[number];
 
+/** Course of a RowApp workout: [seconds, metres, watts, strokes per minute]. The server accepts 20 KB per record. */
+function rowingStrokes(value: unknown): number[][] {
+  if (typeof value !== 'string' || value.length > 18_000) return [];
+  try {
+    const points: unknown = JSON.parse(value);
+    return Array.isArray(points) ? points.filter((point): point is number[] => Array.isArray(point) && point.length === 4 && point.every(Number.isFinite)) : [];
+  } catch {
+    return [];
+  }
+}
+
 async function healthKitWorkoutRecords(workout: WorkoutProxy, withRoute: boolean): Promise<HealthImportRecord[]> {
   const item = workout.toJSON();
   const metadata = (item.metadata ?? {}) as Record<string, unknown>;
   const elevation = metersOf(metadata.HKElevationAscended);
   const sourceName = item.sourceRevision?.source?.name ?? null;
   const sourceId = item.sourceRevision?.source?.bundleIdentifier ?? null;
+  const strokes = rowingStrokes(metadata['RowApp strokes']);
+  // Health may withhold the total of a rowing workout; RowApp keeps the metres itself as well.
+  const totalDistance = item.totalDistance ?? (strokes.length ? { quantity: strokes[strokes.length - 1][1], unit: 'm' } : undefined);
   const records: HealthImportRecord[] = [{
     recordId: item.uuid, recordType: 'workout', startAt: item.startDate.toISOString(), endAt: item.endDate.toISOString(),
     value: {
-      activityType: item.workoutActivityType, duration: item.duration, totalEnergyBurned: item.totalEnergyBurned, totalDistance: item.totalDistance,
+      activityType: item.workoutActivityType, duration: item.duration, totalEnergyBurned: item.totalEnergyBurned, totalDistance,
       ...(elevation !== null ? { totalElevationGain: Math.round(elevation * 10) / 10 } : {}),
       ...(typeof metadata.HKIndoorWorkout === 'boolean' ? { indoor: metadata.HKIndoorWorkout } : {}),
+      ...(strokes.length ? { rowingStrokes: strokes } : {}),
     },
     sourceName, sourceId,
   }];

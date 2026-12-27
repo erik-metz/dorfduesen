@@ -8,6 +8,7 @@ import { isHealthProvider, isHealthRecordType, isJsonObject, isSafeJson, parseDa
 import { reconcileHealthActivities } from '@/lib/mobile/health-activities';
 import { evaluateUserBadges } from '@/lib/arena/badge-engine';
 import { inngest } from '@/lib/inngest/client';
+import { queueRowingUploads } from '@/lib/strava/rowing-upload';
 import { cacheTags, invalidateCacheTags } from '@/lib/cache-tags';
 
 export const maxDuration = 20;
@@ -174,6 +175,13 @@ export async function POST(request: Request) {
     revalidatePath('/');
     revalidatePath('/arena');
     revalidatePath('/dashboard');
+  }
+  if (complete && provider === 'APPLE_HEALTH') {
+    try {
+      await queueRowingUploads(user.id);
+    } catch (error) {
+      console.error('Health-Daten wurden gespeichert, der Strava-Upload konnte aber nicht gestartet werden:', error);
+    }
   }
   if (complete) {
     const updated = await db.mobileHealthConnection.updateMany({

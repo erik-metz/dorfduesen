@@ -29,6 +29,7 @@ model User {
   mobileSessions  MobileSession[]
   activities      Activity[]
   syncLogs        SyncLog[]
+  stravaUploads   StravaUpload[]
   userBadges      UserBadge[]
   profileData     UserProfile?
   trainingPlans   TrainingPlan[]
@@ -53,6 +54,7 @@ model Account {
   refreshToken String
   expiresAt    Int
   scope        String?
+  rowingUploadSince DateTime? // Set while RowApp workouts are passed on to Strava; only workouts from then on
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -364,6 +366,21 @@ model MobileHealthRecord {
   @@unique([userId, provider, recordId])
   @@index([userId, recordType, startAt])
   @@index([userId, provider, startAt])
+}
+
+// A RowApp workout passed on from Apple Health to Strava. One row per workout, so none is uploaded twice.
+model StravaUpload {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordId   String   // MobileHealthRecord.recordId of the workout
+  status     String   @default("PENDING") // PENDING | DONE | FAILED
+  activityId String?  // Strava activity id
+  error      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, recordId])
 }
 
 // Per-workout analysis computed once from Health samples when they sync.

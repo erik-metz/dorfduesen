@@ -1,6 +1,6 @@
 import { Redirect, Stack } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { API_BASE_URL, useAuth } from '../src/auth/AuthProvider';
 import { appVersionLabel } from '../src/updates/AppUpdates';
@@ -26,6 +26,66 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
     {title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
     <View style={styles.group}>{children}</View>
   </View>;
+}
+
+type UploadStatus = { enabled: boolean; last?: { status: string; error: string | null; updatedAt: string } | null };
+
+/** RowApp workouts from Apple Health, passed on to Strava (Strava itself only imports Apple's own Workout app). */
+function StravaUploadSection() {
+  const { apiFetch, allowStravaUpload } = useAuth();
+  const [upload, setUpload] = useState<UploadStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const read = useCallback(async () => {
+    const response = await apiFetch('/api/mobile/strava-upload', { cache: 'no-store' });
+    return response.ok ? await response.json() as UploadStatus : null;
+  }, [apiFetch]);
+  useEffect(() => {
+    let active = true;
+    read().then(status => { if (active) setUpload(status); }, () => undefined);
+    return () => { active = false; };
+  }, [read]);
+
+  const put = (enabled: boolean) => apiFetch('/api/mobile/strava-upload', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+
+  async function change(enabled: boolean) {
+    setBusy(true);
+    try {
+      let response = await put(enabled);
+      if (response.status === 409) {
+        await allowStravaUpload();
+        response = await put(enabled);
+        if (response.status === 409) {
+          Alert.alert('Noch nicht erlaubt', 'Lass in der Strava-Anfrage den Haken beim Hochladen von Aktivitäten gesetzt und versuche es noch einmal.');
+          return;
+        }
+      }
+      if (!response.ok) throw new Error();
+      setUpload(await read());
+    } catch {
+      Alert.alert('Nicht gespeichert', 'Bitte versuche es erneut.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!upload) return null;
+  const last = upload.last;
+  const when = last ? new Date(last.updatedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return <>
+    <Section title="STRAVA">
+      <View style={styles.row}>
+        <Text style={[styles.rowLabel, { flex: 1 }]}>RowApp-Trainings an Strava senden</Text>
+        {busy ? <ActivityIndicator color="#fc7a3d" /> : <Switch accessibilityLabel="RowApp-Trainings an Strava senden" value={upload.enabled}
+          onValueChange={value => void change(value)} trackColor={{ true: '#fc7a3d', false: '#3f3f46' }} />}
+      </View>
+    </Section>
+    <Text style={styles.hint}>{upload.enabled && last
+      ? last.status === 'DONE' ? `Zuletzt gesendet: ${when}.` : last.status === 'FAILED' ? `Letzter Versuch ${when} fehlgeschlagen: ${last.error ?? 'unbekannter Fehler'}` : 'Ein Training wird gerade gesendet.'
+      : 'Neue Ruder-Workouts aus Apple Health landen mit Distanz, Puls, Watt und Schlagzahl bei Strava, sobald du Dorfdüsen öffnest.'}</Text>
+  </>;
 }
 
 export default function AccountScreen() {
@@ -87,6 +147,8 @@ export default function AccountScreen() {
           value={method.linked ? 'Verknüpft' : 'Verknüpfen'} onPress={method.linked ? undefined : method.link} />)}
       </Section> : null}
       {canLink && methods.some(method => !method.linked) ? <Text style={styles.hint}>Mit einer weiteren Anmeldemethode meldest du dich auch ohne Strava an. Dein Konto und deine Daten bleiben gleich.</Text> : null}
+
+      {hasStrava && canLink && Platform.OS === 'ios' ? <StravaUploadSection /> : null}
 
       <Section title="HILFE & RECHTLICHES">
         <Row label="Support" external onPress={() => void Linking.openURL(`${API_BASE_URL}/support`)} />

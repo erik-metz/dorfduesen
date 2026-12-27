@@ -39,6 +39,8 @@ type AuthContextValue = {
   /** With link, the Apple or Google account is added to the signed-in member. */
   loginWithApple: (link?: boolean) => Promise<void>;
   loginWithGoogle: (link?: boolean) => Promise<void>;
+  /** Ask Strava for the permission to upload, for the signed-in member. */
+  allowStravaUpload: () => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -173,6 +175,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!state || !expectedState || state !== expectedState || !verifier) {
         throw new Error('Die OAuth-Rückgabe konnte nicht verifiziert werden. Bitte erneut anmelden.');
       }
+      if (link && authError) throw new Error(authError.startsWith('access_') && authError !== 'access_denied' ? 'Dieses Konto passt nicht zu deinem Dorfdüsen-Konto.' : 'Die Verbindung wurde abgebrochen.');
       if (authError === 'access_pending' || authError === 'access_rejected') {
         setAccessNotice(authError === 'access_pending' ? 'pending' : 'rejected');
         setUser(null);
@@ -301,6 +304,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [processAuthCallback]);
 
   const login = useCallback(() => browserLogin('/api/auth/strava/login'), [browserLogin]);
+  const allowStravaUpload = useCallback(() => browserLogin('/api/auth/strava/login?upload=1', true), [browserLogin]);
   const loginWithGoogle = useCallback((link = false) => browserLogin('/api/auth/google/login', link), [browserLogin]);
 
   const loginWithApple = useCallback(async (link = false) => {
@@ -488,7 +492,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [apiFetch, clearResponseCache, user?.id]);
 
   return (
-    <AuthContext.Provider value={{ status, user, error, accessNotice, login, loginWithApple, loginWithGoogle, loginWithPassword, logout, deleteAccount, apiFetch, getCachedJson }}>
+    <AuthContext.Provider value={{ status, user, error, accessNotice, login, loginWithApple, loginWithGoogle, allowStravaUpload, loginWithPassword, logout, deleteAccount, apiFetch, getCachedJson }}>
       {children}
     </AuthContext.Provider>
   );

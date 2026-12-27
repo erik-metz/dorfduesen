@@ -1,11 +1,28 @@
 import { NextResponse, after } from 'next/server';
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db';
+import { canUpload, STRAVA_READ_SCOPE } from '@/lib/strava/scope';
+import { getValidStravaToken } from '@/lib/strava/tokens';
 import { createSessionToken, setSessionCookie } from '@/lib/auth/session';
 import { createMobileAuthCode, hashMobileSecret, makeMobileRedirectUrl } from '@/lib/auth/mobile-session';
 import { inngest } from '@/lib/inngest/client';
 import { sanitizeAvatarUrl } from '@/lib/utils/avatar';
 import { notifyAdminsAboutRequest, recordAccessAttempt } from '@/lib/admin/access';
+
+/** A normal sign-in only asks to read. It must not replace a working authorization that may also upload. */
+async function keepsUploadToken(userId: string, newScope: string) {
+  if (canUpload(newScope)) return false;
+  const account = await db.account.findUnique({ where: { userId }, select: { scope: true } });
+  if (!canUpload(account?.scope)) return false;
+  try {
+    const response = await fetch('https://www.strava.com/api/v3/athlete', {
+      headers: { Authorization: `Bearer ${await getValidStravaToken(userId)}` }, signal: AbortSignal.timeout(10_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 function websiteRedirect(appUrl: string, error: string) {
   const url = new URL('/', appUrl);
@@ -121,20 +138,21 @@ export async function GET(request: Request) {
       },
     });
 
-    await db.account.upsert({
+    const grantedScope = searchParams.get('scope') || STRAVA_READ_SCOPE;
+    if (!await keepsUploadToken(user.id, grantedScope)) await db.account.upsert({
       where: { userId: user.id },
       update: {
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         expiresAt: data.expires_at,
-        scope: searchParams.get('scope') || 'read,activity:read_all',
+        scope: grantedScope,
       },
       create: {
         userId: user.id,
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         expiresAt: data.expires_at,
-        scope: searchParams.get('scope') || 'read,activity:read_all',
+        scope: grantedScope,
       },
     });
 

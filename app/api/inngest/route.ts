@@ -11,6 +11,7 @@ import {
   finalizeAwardsMonthlyFunction,
 } from "@/lib/inngest/functions/finalizeAwardsCron";
 
+import { uploadRowingFunction } from '@/lib/inngest/functions/uploadRowing';
 import { syncInstagramFunction } from '@/lib/inngest/functions/syncInstagram';
 
 export const { GET, POST, PUT } = serve({
@@ -24,6 +25,7 @@ export const { GET, POST, PUT } = serve({
     analyzeActivityFunction,
     syncAllUsersFunction,
     syncUserFunction,
+    uploadRowingFunction,
     finalizeAwardsWeeklyFunction,
     finalizeAwardsMonthlyFunction,
   ],
