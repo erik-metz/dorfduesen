@@ -1,10 +1,9 @@
 import { Redirect, Tabs, useRouter } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { HealthConnectPrompt } from '../../src/components/HealthConnectPrompt';
 import { useStravaVisitSync } from '../../src/strava/stravaSync';
-import { AppVersionBadge } from '../../src/updates/AppUpdates';
 import { useAdminPush } from '../../src/push/AdminPush';
 
 export default function TabsLayout() {
@@ -20,21 +19,11 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: '#09090b' },
         headerTintColor: '#fafafa',
         headerRight: () => (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            {user?.role === 'ADMIN' ? (
-              <Pressable onPress={() => router.push('/admin')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Zugangsanfragen öffnen">
-                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                  <Path d="M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8 1 2 2 4-4" stroke="#fc7a3d" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </Pressable>
-            ) : null}
-            <AppVersionBadge />
-            <Pressable onPress={() => router.push('/account')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Konto und Einstellungen öffnen">
-              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                <Path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" stroke="#fafafa" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
-            </Pressable>
-          </View>
+          <Pressable onPress={() => router.push('/account')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Konto und Einstellungen öffnen" style={{ paddingHorizontal: 16 }}>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" stroke="#fafafa" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
         ),
         tabBarStyle: { backgroundColor: '#18181b', borderTopColor: '#27272a' },
         tabBarActiveTintColor: '#fc7a3d',

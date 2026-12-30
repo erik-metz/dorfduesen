@@ -1,9 +1,9 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { API_BASE_URL, useAuth } from '../src/auth/AuthProvider';
-import { appVersionLabel } from '../src/updates/AppUpdates';
+import { appVersionLabel, useUpdateCheck } from '../src/updates/AppUpdates';
 
 function Row({ label, value, onPress, destructive, external, last }: {
   label: string; value?: string; onPress?: () => void; destructive?: boolean; external?: boolean; last?: boolean;
@@ -90,6 +90,8 @@ function StravaUploadSection() {
 
 export default function AccountScreen() {
   const { status, user, logout, deleteAccount, loginWithApple, loginWithGoogle } = useAuth();
+  const router = useRouter();
+  const { checking, checkForUpdate } = useUpdateCheck();
   const [busy, setBusy] = useState(false);
 
   if (status === 'anonymous') return <Redirect href="/" />;
@@ -142,6 +144,10 @@ export default function AccountScreen() {
         </View>
       </View>
 
+      {user.role === 'ADMIN' ? <Section title="ADMIN">
+        <Row label="Zugangsanfragen" last onPress={() => router.push('/admin')} />
+      </Section> : null}
+
       {canLink && methods.length ? <Section title="ANMELDEMETHODEN">
         {methods.map((method, index) => <Row key={method.key} label={method.label} last={index === methods.length - 1}
           value={method.linked ? 'Verknüpft' : 'Verknüpfen'} onPress={method.linked ? undefined : method.link} />)}
@@ -155,6 +161,10 @@ export default function AccountScreen() {
         <Row label="Datenschutz" external last onPress={() => void Linking.openURL(`${API_BASE_URL}/datenschutz`)} />
       </Section>
 
+      <Section title="APP">
+        <Row label={checking ? 'Suche nach Updates …' : 'Nach Updates suchen'} last onPress={checking ? undefined : () => void checkForUpdate()} />
+      </Section>
+
       <Section>
         <Row label="Abmelden" last onPress={confirmLogout} />
       </Section>
@@ -163,7 +173,7 @@ export default function AccountScreen() {
         <Row label={busy ? 'Konto wird gelöscht …' : 'Konto löschen'} destructive last onPress={busy ? undefined : confirmAccountDeletion} />
       </Section>
 
-      <Text style={styles.footer}>Dorfdüsen {appVersionLabel(false)}</Text>
+      <Text style={styles.footer}>Dorfdüsen {appVersionLabel()}</Text>
     </ScrollView>
   </>;
 }

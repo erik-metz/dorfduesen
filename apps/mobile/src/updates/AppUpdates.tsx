@@ -12,14 +12,13 @@ function formatStamp(date: Date) {
 }
 
 /** Human-readable version: store version, native build and the OTA update the app is running. */
-export function appVersionLabel(short = true) {
+export function appVersionLabel() {
   const version = Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '?';
   const build = Constants.nativeBuildVersion;
   const base = build ? `${version} (${build})` : version;
   if (__DEV__ || !Updates.isEnabled) return `${base} · Dev`;
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${base} · Store`;
-  const stamp = formatStamp(Updates.createdAt);
-  return short ? `${base} · ${stamp}` : `${base} · Update ${stamp} · ${Updates.updateId?.slice(0, 8) ?? ''}`;
+  return `${base} · Update ${formatStamp(Updates.createdAt)} · ${Updates.updateId?.slice(0, 8) ?? ''}`;
 }
 
 async function checkAndDownload() {
@@ -28,23 +27,21 @@ async function checkAndDownload() {
   return check.isAvailable;
 }
 
-/** Small version label for the screen header; tap shows details and checks for an update. */
-export function AppVersionBadge() {
+/** Checks for an update on request and reports the running version when there is none. */
+export function useUpdateCheck() {
   const [checking, setChecking] = useState(false);
-  const showDetails = async () => {
-    if (__DEV__ || !Updates.isEnabled) { Alert.alert('App-Version', appVersionLabel(false)); return; }
+  const checkForUpdate = async () => {
+    if (__DEV__ || !Updates.isEnabled) { Alert.alert('App-Version', appVersionLabel()); return; }
     setChecking(true);
     try {
       const found = await checkAndDownload();
       // A found update raises the banner; only report when nothing new exists.
-      if (!found) Alert.alert('App-Version', `${appVersionLabel(false)}\n\nDu hast die neueste Version.`);
+      if (!found) Alert.alert('App-Version', `${appVersionLabel()}\n\nDu hast die neueste Version.`);
     } catch {
-      Alert.alert('App-Version', `${appVersionLabel(false)}\n\nUpdate-Prüfung gerade nicht möglich.`);
+      Alert.alert('App-Version', `${appVersionLabel()}\n\nUpdate-Prüfung gerade nicht möglich.`);
     } finally { setChecking(false); }
   };
-  return <Pressable onPress={showDetails} hitSlop={10} accessibilityRole="button" accessibilityLabel={`App-Version ${appVersionLabel()}. Tippen, um nach Updates zu suchen.`} style={styles.badge}>
-    {checking ? <ActivityIndicator size="small" color="#71717a" /> : <Text style={styles.badgeText}>{appVersionLabel()}</Text>}
-  </Pressable>;
+  return { checking, checkForUpdate };
 }
 
 /** Slides in from the top once a new update has been downloaded and applies it on tap. */
@@ -107,8 +104,6 @@ export function UpdateBanner() {
 }
 
 const styles = StyleSheet.create({
-  badge: { paddingHorizontal: 12, minHeight: 24, justifyContent: 'center' },
-  badgeText: { color: '#71717a', fontSize: 10, fontVariant: ['tabular-nums'] },
   bannerWrap: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, zIndex: 1000, elevation: 1000 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#18181b', borderColor: '#fc7a3d', borderWidth: 1, borderRadius: 14, padding: 12, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   bannerCopy: { flex: 1 },
