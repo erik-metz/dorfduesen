@@ -5,7 +5,7 @@ import { canUpload } from '@/lib/strava/scope';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
-/** Whether RowApp workouts are passed on to Strava, and how the last one went. */
+/** Whether OpenRowApp workouts are passed on to Strava, and how the last one went. */
 export async function GET() {
   await connection();
   const user = await getCurrentUser();

@@ -19,7 +19,7 @@ async function strava<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Pass one RowApp workout on to Strava, then import it from there so both become one activity. */
+/** Pass one OpenRowApp workout on to Strava, then import it from there so both become one activity. */
 export const uploadRowingFunction = inngest.createFunction({
   id: 'strava-upload-rowing', triggers: [{ event: 'strava/upload.requested' }],
   concurrency: { limit: 1, key: 'event.data.userId' }, retries: 4,

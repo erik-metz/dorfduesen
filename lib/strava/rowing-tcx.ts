@@ -1,4 +1,4 @@
-/** A RowApp workout from Apple Health as a TCX file for Strava. Pure functions, no I/O. */
+/** A OpenRowApp workout from Apple Health as a TCX file for Strava. Pure functions, no I/O. */
 
 /** [seconds since the start, metres so far, watts, strokes per minute]; the last two averaged since the point before. */
 export type StrokePoint = [number, number, number, number];
@@ -16,11 +16,11 @@ const STEP_SECONDS = 5;
 /** A heart rate older than this is left out instead of being carried on. */
 const HEART_FRESH_MS = 20_000;
 
-export function isRowAppSource(sourceId: string | null | undefined) {
+export function isOpenRowAppSource(sourceId: string | null | undefined) {
   return sourceId === 'app.openrowapp' || Boolean(sourceId?.startsWith('app.openrowapp.'));
 }
 
-/** The course RowApp stores with the workout; anything malformed is dropped. */
+/** The course OpenRowApp stores with the workout; anything malformed is dropped. */
 export function strokePoints(value: unknown): StrokePoint[] {
   if (!Array.isArray(value)) return [];
   const points: StrokePoint[] = [];
@@ -48,7 +48,7 @@ export function rowingAverages(strokes: StrokePoint[]) {
 
 export function rowingDescription(strokes: StrokePoint[]) {
   const average = rowingAverages(strokes);
-  return ['Mit RowApp gerudert', ...(average ? [`Ø ${average.watts} W`, `Ø ${average.rate} Schläge/min`] : [])].join(' · ');
+  return ['Mit OpenRowApp gerudert', ...(average ? [`Ø ${average.watts} W`, `Ø ${average.rate} Schläge/min`] : [])].join(' · ');
 }
 
 export function buildRowingTcx(workout: RowingWorkout) {
@@ -85,6 +85,6 @@ export function buildRowingTcx(workout: RowingWorkout) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Activities><Activity Sport="Other"><Id>${iso(0)}</Id><Lap StartTime="${iso(0)}"><TotalTimeSeconds>${duration}</TotalTimeSeconds><DistanceMeters>${total.toFixed(1)}</DistanceMeters><Calories>${Math.max(0, Math.round(workout.calories ?? 0))}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
 ${track.join('\n')}
-</Track></Lap><Creator xsi:type="Device_t"><Name>RowApp</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator></Activity></Activities></TrainingCenterDatabase>
+</Track></Lap><Creator xsi:type="Device_t"><Name>OpenRowApp</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator></Activity></Activities></TrainingCenterDatabase>
 `;
 }

@@ -30,7 +30,7 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 
 type UploadStatus = { enabled: boolean; last?: { status: string; error: string | null; updatedAt: string } | null };
 
-/** RowApp workouts from Apple Health, passed on to Strava (Strava itself only imports Apple's own Workout app). */
+/** OpenRowApp workouts from Apple Health, passed on to Strava (Strava itself only imports Apple's own Workout app). */
 function StravaUploadSection() {
   const { apiFetch, allowStravaUpload } = useAuth();
   const [upload, setUpload] = useState<UploadStatus | null>(null);
@@ -77,8 +77,8 @@ function StravaUploadSection() {
   return <>
     <Section title="STRAVA">
       <View style={styles.row}>
-        <Text style={[styles.rowLabel, { flex: 1 }]}>RowApp-Trainings an Strava senden</Text>
-        {busy ? <ActivityIndicator color="#fc7a3d" /> : <Switch accessibilityLabel="RowApp-Trainings an Strava senden" value={upload.enabled}
+        <Text style={[styles.rowLabel, { flex: 1 }]}>OpenRowApp-Trainings an Strava senden</Text>
+        {busy ? <ActivityIndicator color="#fc7a3d" /> : <Switch accessibilityLabel="OpenRowApp-Trainings an Strava senden" value={upload.enabled}
           onValueChange={value => void change(value)} trackColor={{ true: '#fc7a3d', false: '#3f3f46' }} />}
       </View>
     </Section>

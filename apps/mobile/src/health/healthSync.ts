@@ -152,7 +152,7 @@ function metersOf(quantity: unknown): number | null {
 type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
 type WorkoutProxy = Awaited<ReturnType<HealthKitModule['queryWorkoutSamples']>>[number];
 
-/** Course of a RowApp workout: [seconds, metres, watts, strokes per minute]. The server accepts 20 KB per record. */
+/** Course of a OpenRowApp workout: [seconds, metres, watts, strokes per minute]. The server accepts 20 KB per record. */
 function rowingStrokes(value: unknown): number[][] {
   if (typeof value !== 'string' || value.length > 18_000) return [];
   try {
@@ -169,8 +169,9 @@ async function healthKitWorkoutRecords(workout: WorkoutProxy, withRoute: boolean
   const elevation = metersOf(metadata.HKElevationAscended);
   const sourceName = item.sourceRevision?.source?.name ?? null;
   const sourceId = item.sourceRevision?.source?.bundleIdentifier ?? null;
-  const strokes = rowingStrokes(metadata['RowApp strokes']);
-  // Health may withhold the total of a rowing workout; RowApp keeps the metres itself as well.
+  // Workouts from before the app was renamed carry the old key.
+  const strokes = rowingStrokes(metadata['OpenRowApp strokes'] ?? metadata['RowApp strokes']);
+  // Health may withhold the total of a rowing workout; OpenRowApp keeps the metres itself as well.
   const totalDistance = item.totalDistance ?? (strokes.length ? { quantity: strokes[strokes.length - 1][1], unit: 'm' } : undefined);
   const records: HealthImportRecord[] = [{
     recordId: item.uuid, recordType: 'workout', startAt: item.startDate.toISOString(), endAt: item.endDate.toISOString(),

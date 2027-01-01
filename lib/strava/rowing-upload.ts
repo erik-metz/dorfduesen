@@ -2,14 +2,14 @@ import { db } from '@/lib/db';
 import { inngest } from '@/lib/inngest/client';
 import { canUpload } from './scope';
 import { getValidStravaToken } from './tokens';
-import { buildRowingTcx, isRowAppSource, rowingDescription, strokePoints } from './rowing-tcx';
+import { buildRowingTcx, isOpenRowAppSource, rowingDescription, strokePoints } from './rowing-tcx';
 import { distanceMeters, generatedWorkoutName, healthSportType, healthWorkoutDuration, heartRatePoints, workoutWindow } from '@/lib/health/workout-analysis';
 
 const MIN_SECONDS = 60;
 /** The pulse can reach the phone after the workout itself; the next Health sync looks again. */
 const HEART_WAIT_MS = 60 * 60_000;
 
-/** Queue new RowApp workouts for members who switched this on. Called after every completed Health sync. */
+/** Queue new OpenRowApp workouts for members who switched this on. Called after every completed Health sync. */
 export async function queueRowingUploads(userId: string) {
   const account = await db.account.findUnique({ where: { userId }, select: { scope: true, rowingUploadSince: true } });
   if (!account?.rowingUploadSince || !canUpload(account.scope)) return 0;
@@ -17,7 +17,7 @@ export async function queueRowingUploads(userId: string) {
     where: { userId, provider: 'APPLE_HEALTH', recordType: 'workout', sourceId: { startsWith: 'app.openrowapp' }, startAt: { gte: account.rowingUploadSince } },
     select: { id: true, provider: true, recordId: true, startAt: true, endAt: true, value: true, sourceId: true },
     orderBy: { startAt: 'desc' }, take: 20,
-  })).filter(workout => isRowAppSource(workout.sourceId) && healthSportType(workout) === 'Rowing' && (healthWorkoutDuration(workout) ?? 0) >= MIN_SECONDS);
+  })).filter(workout => isOpenRowAppSource(workout.sourceId) && healthSportType(workout) === 'Rowing' && (healthWorkoutDuration(workout) ?? 0) >= MIN_SECONDS);
   if (!workouts.length) return 0;
   const [known, linked] = await Promise.all([
     db.stravaUpload.findMany({ where: { userId, recordId: { in: workouts.map(workout => workout.recordId) } }, select: { recordId: true } }),

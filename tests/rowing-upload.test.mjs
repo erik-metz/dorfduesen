@@ -2,17 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTs } from './load-ts.mjs';
 
-const { buildRowingTcx, strokePoints, rowingDescription, isRowAppSource } = loadTs('lib/strava/rowing-tcx.ts');
+const { buildRowingTcx, strokePoints, rowingDescription, isOpenRowAppSource } = loadTs('lib/strava/rowing-tcx.ts');
 const plain = value => JSON.parse(JSON.stringify(value));
 const start = new Date('2026-12-27T10:00:00Z');
 const all = (text, tag) => [...text.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, 'g'))].map(match => match[1]);
 
-test('Only RowApp workouts are passed on', () => {
-  assert.equal(isRowAppSource('app.openrowapp'), true);
-  assert.equal(isRowAppSource('app.openrowapp.watchkitapp'), true);
-  assert.equal(isRowAppSource('app.openrowapple'), false);
-  assert.equal(isRowAppSource('com.apple.health.1234'), false);
-  assert.equal(isRowAppSource(null), false);
+test('Only OpenRowApp workouts are passed on', () => {
+  assert.equal(isOpenRowAppSource('app.openrowapp'), true);
+  assert.equal(isOpenRowAppSource('app.openrowapp.watchkitapp'), true);
+  assert.equal(isOpenRowAppSource('app.openrowapple'), false);
+  assert.equal(isOpenRowAppSource('com.apple.health.1234'), false);
+  assert.equal(isOpenRowAppSource(null), false);
 });
 
 test('Malformed and backward points are dropped', () => {
@@ -45,8 +45,8 @@ test('Without a course only the total distance is claimed', () => {
 });
 
 test('The description names the averages over the time rowed', () => {
-  assert.equal(rowingDescription([[10, 30, 100, 20], [20, 30, 0, 0], [30, 70, 120, 24]].map(point => point)), 'Mit RowApp gerudert · Ø 110 W · Ø 22 Schläge/min');
-  assert.equal(rowingDescription([]), 'Mit RowApp gerudert');
+  assert.equal(rowingDescription([[10, 30, 100, 20], [20, 30, 0, 0], [30, 70, 120, 24]].map(point => point)), 'Mit OpenRowApp gerudert · Ø 110 W · Ø 22 Schläge/min');
+  assert.equal(rowingDescription([]), 'Mit OpenRowApp gerudert');
 });
 
 function setup({ account, uploads = [], heart = true, linked = [], ageMinutes = 5, response } = {}) {
